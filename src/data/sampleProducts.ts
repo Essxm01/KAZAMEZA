@@ -60,10 +60,6 @@ export const SAMPLE_PRODUCTS: Product[] = [
 🚚 الدفع عند الاستلام مع حق المعاينة قبل الاستلام.
 للطلب ابعتلنا رسالة على الصفحة أو اكتب "مهتم" في التعليقات 👇`,
     },
-    published: {
-      instagram: true,
-      facebook: true,
-    },
     createdAt: now,
     updatedAt: now,
   },
@@ -98,10 +94,6 @@ export const SAMPLE_PRODUCTS: Product[] = [
 ✔️ مقاومة للعرق ومناسبة جداً للجيم
 
 اطلبها الآن والدفع عند الاستلام 🚚`,
-    },
-    published: {
-      instagram: false,
-      facebook: false,
     },
     createdAt: now,
     updatedAt: now,
@@ -138,10 +130,6 @@ export const SAMPLE_PRODUCTS: Product[] = [
 
 الألوان المتاحة: أسود كلاسيك - بني هافان
 شحن سريع لباب البيت 🚚`,
-    },
-    published: {
-      instagram: true,
-      facebook: true,
     },
     createdAt: now,
     updatedAt: now,

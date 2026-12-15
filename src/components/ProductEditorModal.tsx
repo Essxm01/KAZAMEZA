@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { EMPTY_CONTENT, EMPTY_PUBLISHED, PLATFORMS } from '../constants/platforms';
+import { EMPTY_CONTENT, PLATFORMS } from '../constants/platforms';
 import { normalizeUrl, uploadProductImageFile } from '../services/storage';
 import type {
   CloudSettings,
@@ -39,9 +39,6 @@ export function ProductEditorModal({
   const [images, setImages] = useState<ProductImage[]>(initialProduct?.images ?? []);
   const [content, setContent] = useState(
     initialProduct?.content ? { ...initialProduct.content } : { ...EMPTY_CONTENT },
-  );
-  const [published] = useState(
-    initialProduct?.published ? { ...initialProduct.published } : { ...EMPTY_PUBLISHED },
   );
 
   const [mobilePlatformTab, setMobilePlatformTab] = useState<PlatformKey>('instagram');
@@ -127,7 +124,6 @@ export function ProductEditorModal({
           notes: notes.trim(),
           images,
           content,
-          published,
         },
         initialProduct?.id,
       );

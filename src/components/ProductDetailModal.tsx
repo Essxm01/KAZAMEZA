@@ -2,10 +2,8 @@ import {
   Archive,
   ArrowRight,
   Check,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Circle,
   Copy,
   Download,
   Edit3,
@@ -20,7 +18,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { PLATFORMS } from '../constants/platforms';
 import { normalizeUrl } from '../services/storage';
-import type { PlatformKey, PlatformLinks, Product, PublishedStatus } from '../types';
+import type { PlatformKey, PlatformLinks, Product } from '../types';
 import {
   copyImageToClipboard,
   downloadAllImagesAsZip,
@@ -36,7 +34,6 @@ interface ProductDetailModalProps {
   onClose: () => void;
   onEdit: (product: Product) => void;
   onOpenPlatformLinks: () => void;
-  onTogglePublished: (productId: string, published: PublishedStatus) => Promise<void>;
 }
 
 export function ProductDetailModal({
@@ -45,7 +42,6 @@ export function ProductDetailModal({
   onClose,
   onEdit,
   onOpenPlatformLinks,
-  onTogglePublished,
 }: ProductDetailModalProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -58,7 +54,6 @@ export function ProductDetailModal({
   const [zipLoading, setZipLoading] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
-  const [updatingPlatform, setUpdatingPlatform] = useState<PlatformKey | null>(null);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -167,24 +162,8 @@ export function ProductDetailModal({
     }
   };
 
-  const handleTogglePlatform = async (platform: PlatformKey) => {
-    setUpdatingPlatform(platform);
-    setFeedbackError(null);
-    try {
-      await onTogglePublished(product.id, {
-        ...product.published,
-        [platform]: !product.published[platform],
-      });
-    } catch (err) {
-      setFeedbackError(err instanceof Error ? err.message : 'تعذر تحديث حالة النشر.');
-    } finally {
-      setUpdatingPlatform(null);
-    }
-  };
-
   const renderPlatformCard = (platform: (typeof PLATFORMS)[number]) => {
     const text = product.content[platform.key];
-    const isPublished = product.published[platform.key];
     const isCopied = copiedPlatform === platform.key;
     const rawLink = platformLinks[platform.key]?.trim() || '';
     const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
@@ -192,9 +171,7 @@ export function ProductDetailModal({
     return (
       <div
         key={platform.key}
-        className={`bg-white rounded-2xl border overflow-hidden flex flex-col shadow-xs transition-all ${
-          isPublished ? 'border-emerald-300 ring-1 ring-emerald-100' : 'border-slate-200'
-        }`}
+        className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col shadow-xs transition-all"
       >
         {/* Platform Colored Top Bar */}
         <div className={`px-4 py-3 ${platform.topBarClass} text-white flex items-center justify-between gap-2`}>
@@ -207,29 +184,6 @@ export function ProductDetailModal({
               <div className="text-[11px] text-white/90 truncate">{platform.subtitle}</div>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => handleTogglePlatform(platform.key)}
-            disabled={updatingPlatform === platform.key}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-colors shrink-0 ${
-              isPublished
-                ? 'bg-emerald-500 text-white shadow-xs'
-                : 'bg-white/20 hover:bg-white/30 text-white'
-            }`}
-          >
-            {isPublished ? (
-              <>
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>تم النشر</span>
-              </>
-            ) : (
-              <>
-                <Circle className="w-3.5 h-3.5" />
-                <span>تحديد كمنشور</span>
-              </>
-            )}
-          </button>
         </div>
 
         {/* Fixed Platform Link right under the platform header/subtitle */}
@@ -572,7 +526,6 @@ export function ProductDetailModal({
               <div className="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs sticky top-0 z-10">
                 {PLATFORMS.map((platform) => {
                   const isActive = mobileActiveTab === platform.key;
-                  const isPub = product.published[platform.key];
                   return (
                     <button
                       key={platform.key}
@@ -586,14 +539,6 @@ export function ProductDetailModal({
                     >
                       <PlatformIcon platform={platform.key} className="w-4 h-4 mb-1" />
                       <span className="truncate max-w-full">{platform.label}</span>
-                      {isPub && (
-                        <span
-                          title="تم النشر"
-                          className={`absolute top-1 left-1 w-2 h-2 rounded-full ${
-                            isActive ? 'bg-white' : 'bg-emerald-500'
-                          }`}
-                        />
-                      )}
                     </button>
                   );
                 })}

@@ -161,7 +161,7 @@ export function SettingsModal({
               {isCloudConfigured(settings) ? (
                 <>
                   <strong className="block font-extrabold">الموقع متصل حالياً بـ Supabase السحابي</strong>
-                  كل المنتجات والصور وحالة النشر بتتحدث تلقائياً عند كل شركائك على رابط{' '}
+                  كل المنتجات والصور بتتحدث تلقائياً عند كل شركائك على رابط{' '}
                   <span className="font-mono">github.io</span>.
                 </>
               ) : (

@@ -1,5 +1,4 @@
 import {
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Edit3,
@@ -30,7 +29,6 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
   const didSwipeRef = useRef(false);
 
   const safeIndex = images.length > 0 ? Math.min(activeIndex, images.length - 1) : 0;
-  const publishedCount = PLATFORMS.filter((p) => product.published[p.key]).length;
 
   const goPrev = () => {
     if (!hasMultiple) return;
@@ -135,14 +133,6 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
           </span>
         </div>
 
-        {/* Completed badge */}
-        {publishedCount === PLATFORMS.length && (
-          <div className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-xs pointer-events-none z-10">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            تم النشر على الكل
-          </div>
-        )}
-
         {/* Arrows & Dots when there are multiple images */}
         {hasMultiple && (
           <>
@@ -205,25 +195,22 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
           </h3>
         </button>
 
-        {/* Platform readiness & publish pills */}
+        {/* Platform readiness pills */}
         <div className="grid grid-cols-2 gap-2">
           {PLATFORMS.map((platform) => {
             const hasText = product.content[platform.key].trim().length > 0;
-            const isPub = product.published[platform.key];
             return (
               <div
                 key={platform.key}
-                title={`${platform.label}: ${isPub ? 'تم النشر' : hasText ? 'جاهز للنسخ' : 'فارغ'}`}
+                title={`${platform.label}: ${hasText ? 'جاهز للنسخ' : 'فارغ'}`}
                 className={`flex flex-col items-center justify-center py-1.5 px-1 rounded-xl border text-[11px] font-semibold transition-colors ${
-                  isPub
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                    : hasText
-                      ? `${platform.badgeBg} ${platform.borderAccent} ${platform.badgeText}`
-                      : 'bg-white border-slate-200 text-slate-400'
+                  hasText
+                    ? `${platform.badgeBg} ${platform.borderAccent} ${platform.badgeText}`
+                    : 'bg-white border-slate-200 text-slate-400'
                 }`}
               >
                 <PlatformIcon platform={platform.key} className="w-3.5 h-3.5 mb-0.5" />
-                <span className="truncate max-w-full">{isPub ? 'نُشر ✓' : hasText ? 'جاهز' : 'فارغ'}</span>
+                <span className="truncate max-w-full">{hasText ? 'جاهز' : 'فارغ'}</span>
               </div>
             );
           })}

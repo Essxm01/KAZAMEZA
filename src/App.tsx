@@ -33,14 +33,12 @@ import {
   saveRemotePlatformLinks,
   signOutTeamMember,
   updateProduct,
-  updatePublishedStatus,
 } from './services/storage';
 import type {
   CloudSettings,
   PlatformLinks,
   Product,
   ProductDraft,
-  PublishedStatus,
 } from './types';
 
 export function App() {
@@ -184,11 +182,6 @@ export function App() {
       setProducts((prev) => [created, ...prev]);
       setActiveProductId(created.id);
     }
-  };
-
-  const handleTogglePublished = async (productId: string, published: PublishedStatus) => {
-    const updated = await updatePublishedStatus(productId, published, cloudSettings);
-    setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
   };
 
   const handleConfirmDelete = async () => {
@@ -436,7 +429,6 @@ export function App() {
             setEditingProduct(p);
           }}
           onOpenPlatformLinks={() => setLinksOpen(true)}
-          onTogglePublished={handleTogglePublished}
         />
       )}
 

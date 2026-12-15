@@ -8,7 +8,6 @@ import type {
   Product,
   ProductDraft,
   ProductImage,
-  PublishedStatus,
 } from '../types';
 import { compressImageToDataUrl } from '../utils/imageUtils';
 
@@ -24,7 +23,6 @@ interface SupabaseProductRow {
   notes: string | null;
   images: ProductImage[] | null;
   content: Record<string, string> | null;
-  published: Record<string, boolean> | null;
   created_at: string;
   updated_at: string;
 }
@@ -70,13 +68,6 @@ function pickContent(raw?: Record<string, unknown> | null): PlatformContent {
   return {
     instagram: typeof raw?.instagram === 'string' ? raw.instagram : EMPTY_CONTENT.instagram,
     facebook: typeof raw?.facebook === 'string' ? raw.facebook : EMPTY_CONTENT.facebook,
-  };
-}
-
-function pickPublished(raw?: Record<string, unknown> | null): PublishedStatus {
-  return {
-    instagram: Boolean(raw?.instagram),
-    facebook: Boolean(raw?.facebook),
   };
 }
 
@@ -136,7 +127,6 @@ function mapRowToProduct(row: SupabaseProductRow): Product {
     notes: row.notes ?? '',
     images: Array.isArray(row.images) ? row.images : [],
     content: pickContent(row.content),
-    published: pickPublished(row.published),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -157,7 +147,6 @@ function loadLocalProducts(): Product[] {
       notes: String(item.notes || ''),
       images: Array.isArray(item.images) ? item.images : [],
       content: pickContent(item.content),
-      published: pickPublished(item.published),
       createdAt: String(item.createdAt || new Date().toISOString()),
       updatedAt: String(item.updatedAt || new Date().toISOString()),
     }));
@@ -328,7 +317,6 @@ export async function createProduct(draft: ProductDraft, settings: CloudSettings
       notes: product.notes,
       images: product.images,
       content: product.content,
-      published: product.published,
       created_at: product.createdAt,
       updated_at: product.updatedAt,
     })
@@ -376,7 +364,6 @@ export async function updateProduct(
       notes: draft.notes,
       images: draft.images,
       content: draft.content,
-      published: draft.published,
       updated_at: now,
     })
     .eq('id', id)
@@ -385,41 +372,6 @@ export async function updateProduct(
 
   if (error || !data) {
     throw new Error(`تعذر تحديث المنتج: ${error?.message || 'خطأ غير معروف'}`);
-  }
-
-  return mapRowToProduct(data as SupabaseProductRow);
-}
-
-export async function updatePublishedStatus(
-  id: string,
-  published: PublishedStatus,
-  settings: CloudSettings,
-): Promise<Product> {
-  const now = new Date().toISOString();
-  const client = getSupabaseClient(settings);
-
-  if (!client) {
-    const current = loadLocalProducts();
-    let updatedItem: Product | null = null;
-    const next = current.map((p) => {
-      if (p.id !== id) return p;
-      updatedItem = { ...p, published, updatedAt: now };
-      return updatedItem;
-    });
-    if (!updatedItem) throw new Error('المنتج غير موجود.');
-    saveLocalProducts(next);
-    return updatedItem;
-  }
-
-  const { data, error } = await client
-    .from('products')
-    .update({ published, updated_at: now })
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error || !data) {
-    throw new Error(`تعذر تحديث حالة النشر: ${error?.message || 'خطأ غير معروف'}`);
   }
 
   return mapRowToProduct(data as SupabaseProductRow);
@@ -469,7 +421,6 @@ export function importLocalProductsJson(jsonText: string): Product[] {
     notes: String(item.notes || ''),
     images: Array.isArray(item.images) ? item.images : [],
     content: pickContent(item.content),
-    published: pickPublished(item.published),
     createdAt: String(item.createdAt || new Date().toISOString()),
     updatedAt: String(item.updatedAt || new Date().toISOString()),
   }));

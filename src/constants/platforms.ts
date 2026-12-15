@@ -48,11 +48,6 @@ export const EMPTY_CONTENT = {
   facebook: '',
 };
 
-export const EMPTY_PUBLISHED = {
-  instagram: false,
-  facebook: false,
-};
-
 export const EMPTY_PLATFORM_LINKS: PlatformLinks = {
   instagram: '',
   facebook: '',
