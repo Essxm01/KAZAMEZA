@@ -17,6 +17,7 @@ export interface Product {
   notes: string;
   images: ProductImage[];
   content: PlatformContent;
+  isPublished: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -26,6 +27,7 @@ export interface ProductDraft {
   notes: string;
   images: ProductImage[];
   content: PlatformContent;
+  isPublished: boolean;
 }
 
 export interface CloudSettings {

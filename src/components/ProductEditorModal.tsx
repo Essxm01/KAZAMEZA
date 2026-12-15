@@ -124,6 +124,7 @@ export function ProductEditorModal({
           notes: notes.trim(),
           images,
           content,
+          isPublished: initialProduct?.isPublished ?? false,
         },
         initialProduct?.id,
       );

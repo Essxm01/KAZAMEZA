@@ -33,6 +33,7 @@ import {
   saveRemotePlatformLinks,
   signOutTeamMember,
   updateProduct,
+  updateProductPublished,
 } from './services/storage';
 import type {
   CloudSettings,
@@ -51,6 +52,7 @@ export function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [publishFilter, setPublishFilter] = useState<'all' | 'pending' | 'published'>('all');
 
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null | undefined>(undefined);
@@ -157,16 +159,25 @@ export function App() {
     [products, activeProductId],
   );
 
+  const publishedCount = useMemo(
+    () => products.filter((p) => p.isPublished).length,
+    [products],
+  );
+  const pendingCount = products.length - publishedCount;
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      if (publishFilter === 'published' && !p.isPublished) return false;
+      if (publishFilter === 'pending' && p.isPublished) return false;
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
         p.notes.toLowerCase().includes(q) ||
-        PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q)),
-    );
-  }, [products, searchQuery]);
+        PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q))
+      );
+    });
+  }, [products, searchQuery, publishFilter]);
 
   const configuredLinksCount = useMemo(
     () => PLATFORMS.filter((p) => cloudSettings.platformLinks[p.key].trim().length > 0).length,
@@ -181,6 +192,20 @@ export function App() {
       const created = await createProduct(draft, cloudSettings);
       setProducts((prev) => [created, ...prev]);
       setActiveProductId(created.id);
+    }
+  };
+
+  const handleToggleProductPublished = async (product: Product) => {
+    setError(null);
+    try {
+      const updated = await updateProductPublished(
+        product.id,
+        !product.isPublished,
+        cloudSettings,
+      );
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تحديث حالة النشر.');
     }
   };
 
@@ -325,21 +350,55 @@ export function App() {
           اضغط على المنتج ← اسحب الصور ← انسخ نص كل منصة
         </p>
 
-        {/* Simple Count + Search Strip */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4">
-          <div className="flex items-center justify-between md:justify-start gap-3">
-            <div className="w-full md:w-auto px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between md:justify-start gap-2.5">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700" />
-                <span className="text-xs sm:text-sm font-bold text-slate-700">عدد المنتجات المتاحة:</span>
-              </div>
-              <span className="text-base sm:text-lg font-extrabold text-slate-900 tabular-nums">
+        {/* Simple Count + Filter + Search Strip */}
+        <section className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4">
+          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2.5">
+            <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center gap-2">
+              <Package className="w-4 h-4 text-slate-700" />
+              <span className="text-xs sm:text-sm font-bold text-slate-700">المنتجات:</span>
+              <span className="text-sm sm:text-base font-extrabold text-slate-900 tabular-nums">
                 {products.length.toLocaleString('ar-EG')}
               </span>
             </div>
+
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setPublishFilter('all')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  publishFilter === 'all'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                الكل ({products.length.toLocaleString('ar-EG')})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublishFilter('pending')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  publishFilter === 'pending'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                لم يُنشر ({pendingCount.toLocaleString('ar-EG')})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublishFilter('published')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  publishFilter === 'published'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-emerald-700 hover:bg-emerald-50'
+                }`}
+              >
+                تم النشر ({publishedCount.toLocaleString('ar-EG')})
+              </button>
+            </div>
           </div>
 
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 lg:max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -369,12 +428,12 @@ export function App() {
               <Package className="w-7 h-7" />
             </div>
             <h3 className="text-base font-extrabold text-slate-900">
-              {products.length === 0 ? 'لا توجد منتجات بعد' : 'لا توجد منتجات مطابقة لبحثك'}
+              {products.length === 0 ? 'لا توجد منتجات بعد' : 'لا توجد منتجات مطابقة'}
             </h3>
             <p className="text-sm text-slate-500 max-w-md mx-auto">
               {products.length === 0
                 ? 'اضغط «إضافة منتج جديد» لرفع الصور وكتابة محتوى إنستجرام وفيسبوك.'
-                : 'جرّب مسح كلمة البحث لعرض جميع المنتجات المتاحة.'}
+                : 'جرّب تغيير الفلتر أو مسح كلمة البحث لعرض المنتجات.'}
             </p>
             {products.length === 0 && (
               <button
@@ -396,6 +455,7 @@ export function App() {
                 onOpen={(p) => setActiveProductId(p.id)}
                 onEdit={(p) => setEditingProduct(p)}
                 onDelete={(p) => setDeletingProduct(p)}
+                onTogglePublished={handleToggleProductPublished}
               />
             ))}
           </section>

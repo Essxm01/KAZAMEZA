@@ -2,6 +2,7 @@ import {
   Archive,
   ArrowRight,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -281,6 +282,12 @@ export function ProductDetailModal({
             <h2 className="text-base sm:text-xl font-extrabold text-slate-900 truncate">
               {product.name}
             </h2>
+            {product.isPublished && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>تم النشر</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">

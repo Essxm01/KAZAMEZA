@@ -1,8 +1,11 @@
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Edit3,
   Image as ImageIcon,
+  Loader2,
   Package,
   Trash2,
 } from 'lucide-react';
@@ -16,14 +19,22 @@ interface ProductCardProps {
   onOpen: (product: Product) => void;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
+  onTogglePublished: (product: Product) => Promise<void>;
 }
 
-export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardProps) {
+export function ProductCard({
+  product,
+  onOpen,
+  onEdit,
+  onDelete,
+  onTogglePublished,
+}: ProductCardProps) {
   const images = product.images;
   const hasMultiple = images.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [toggling, setToggling] = useState(false);
 
   const pointerStartXRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
@@ -82,8 +93,25 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
     onOpen(product);
   };
 
+  const handleToggle = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (toggling) return;
+    setToggling(true);
+    try {
+      await onTogglePublished(product);
+    } finally {
+      setToggling(false);
+    }
+  };
+
   return (
-    <article className="group bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 overflow-hidden flex flex-col">
+    <article
+      className={`group bg-white rounded-2xl border shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col ${
+        product.isPublished
+          ? 'border-emerald-300 ring-1 ring-emerald-100 hover:border-emerald-400'
+          : 'border-slate-200 hover:border-slate-300'
+      }`}
+    >
       {/* Interactive Carousel Preview */}
       <div
         onClick={handlePreviewClick}
@@ -132,6 +160,14 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
             <span>{hasMultiple ? `${safeIndex + 1} / ${images.length}` : images.length}</span>
           </span>
         </div>
+
+        {/* Published badge */}
+        {product.isPublished && (
+          <div className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-xs pointer-events-none z-10">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>تم النشر</span>
+          </div>
+        )}
 
         {/* Arrows & Dots when there are multiple images */}
         {hasMultiple && (
@@ -215,6 +251,28 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
             );
           })}
         </div>
+
+        {/* Product Published Toggle */}
+        <button
+          type="button"
+          disabled={toggling}
+          onClick={handleToggle}
+          title={product.isPublished ? 'اضغط لإلغاء علامة تم النشر' : 'اضغط لتعليم المنتج أنه تم نشره'}
+          className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 ${
+            product.isPublished
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800'
+          }`}
+        >
+          {toggling ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : product.isPublished ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          ) : (
+            <Circle className="w-4 h-4 text-slate-400" />
+          )}
+          <span>{product.isPublished ? 'تم النشر بنجاح' : 'تعليم أنه تم النشر'}</span>
+        </button>
 
         {/* Footer Actions */}
         <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2">

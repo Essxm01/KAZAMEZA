@@ -60,6 +60,7 @@ export const SAMPLE_PRODUCTS: Product[] = [
 🚚 الدفع عند الاستلام مع حق المعاينة قبل الاستلام.
 للطلب ابعتلنا رسالة على الصفحة أو اكتب "مهتم" في التعليقات 👇`,
     },
+    isPublished: true,
     createdAt: now,
     updatedAt: now,
   },
@@ -95,6 +96,7 @@ export const SAMPLE_PRODUCTS: Product[] = [
 
 اطلبها الآن والدفع عند الاستلام 🚚`,
     },
+    isPublished: false,
     createdAt: now,
     updatedAt: now,
   },
@@ -131,6 +133,7 @@ export const SAMPLE_PRODUCTS: Product[] = [
 الألوان المتاحة: أسود كلاسيك - بني هافان
 شحن سريع لباب البيت 🚚`,
     },
+    isPublished: false,
     createdAt: now,
     updatedAt: now,
   },
