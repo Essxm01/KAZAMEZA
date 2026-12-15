@@ -30,8 +30,6 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
       await onSave({
         instagram: draft.instagram.trim(),
         facebook: draft.facebook.trim(),
-        telegram: draft.telegram.trim(),
-        whatsapp: draft.whatsapp.trim(),
       });
       onClose();
     } finally {

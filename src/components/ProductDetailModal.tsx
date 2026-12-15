@@ -569,7 +569,7 @@ export function ProductDetailModal({
 
             {/* Mobile-only Platform Tabs Bar (makes mobile faster & cleaner than desktop!) */}
             <div className="md:hidden space-y-3">
-              <div className="grid grid-cols-5 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs sticky top-0 z-10">
+              <div className="grid grid-cols-3 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-xs sticky top-0 z-10">
                 {PLATFORMS.map((platform) => {
                   const isActive = mobileActiveTab === platform.key;
                   const isPub = product.published[platform.key];
@@ -620,7 +620,7 @@ export function ProductDetailModal({
               </div>
             </div>
 
-            {/* Desktop 2x2 Grid */}
+            {/* Desktop 2-Column Grid */}
             <div className="hidden md:grid md:grid-cols-2 gap-4">
               {PLATFORMS.map((platform) => renderPlatformCard(platform))}
             </div>

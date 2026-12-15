@@ -41,7 +41,7 @@ with check (true);
 
 -- 4. إنشاء صف افتراضي لروابط المنصات
 insert into public.workspace_settings (id, platform_links)
-values ('default', '{"instagram":"","facebook":"","telegram":"","whatsapp":""}'::jsonb)
+values ('default', '{"instagram":"","facebook":""}'::jsonb)
 on conflict (id) do nothing;
 
 -- 5. إنشاء Bucket لتخزين صور المنتجات

@@ -1,4 +1,4 @@
-export type PlatformKey = 'instagram' | 'facebook' | 'telegram' | 'whatsapp';
+export type PlatformKey = 'instagram' | 'facebook';
 
 export interface ProductImage {
   id: string;

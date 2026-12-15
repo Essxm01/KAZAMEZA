@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { EMPTY_CONTENT, EMPTY_PLATFORM_LINKS, EMPTY_PUBLISHED } from '../constants/platforms';
+import { EMPTY_CONTENT, EMPTY_PLATFORM_LINKS } from '../constants/platforms';
 import { SAMPLE_PRODUCTS } from '../data/sampleProducts';
 import type {
   CloudSettings,
+  PlatformContent,
   PlatformLinks,
   Product,
   ProductDraft,
@@ -44,8 +45,6 @@ export function getEnvDefaults(): {
     platformLinks: {
       instagram: (import.meta.env.VITE_INSTAGRAM_URL as string | undefined)?.trim() || '',
       facebook: (import.meta.env.VITE_FACEBOOK_URL as string | undefined)?.trim() || '',
-      telegram: (import.meta.env.VITE_TELEGRAM_URL as string | undefined)?.trim() || '',
-      whatsapp: (import.meta.env.VITE_WHATSAPP_URL as string | undefined)?.trim() || '',
     },
   };
 }
@@ -55,6 +54,30 @@ export function normalizeUrl(raw: string): string {
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
+}
+
+function pickPlatformLinks(
+  raw?: Partial<Record<string, unknown>> | null,
+  fallback: PlatformLinks = EMPTY_PLATFORM_LINKS,
+): PlatformLinks {
+  return {
+    instagram: typeof raw?.instagram === 'string' ? raw.instagram : fallback.instagram,
+    facebook: typeof raw?.facebook === 'string' ? raw.facebook : fallback.facebook,
+  };
+}
+
+function pickContent(raw?: Record<string, unknown> | null): PlatformContent {
+  return {
+    instagram: typeof raw?.instagram === 'string' ? raw.instagram : EMPTY_CONTENT.instagram,
+    facebook: typeof raw?.facebook === 'string' ? raw.facebook : EMPTY_CONTENT.facebook,
+  };
+}
+
+function pickPublished(raw?: Record<string, unknown> | null): PublishedStatus {
+  return {
+    instagram: Boolean(raw?.instagram),
+    facebook: Boolean(raw?.facebook),
+  };
 }
 
 export function loadCloudSettings(): CloudSettings {
@@ -68,11 +91,7 @@ export function loadCloudSettings(): CloudSettings {
         supabaseAnonKey: parsed.supabaseAnonKey?.trim() || env.anonKey,
         requireAuth: parsed.requireAuth ?? env.requireAuth,
         workspaceName: parsed.workspaceName?.trim() || env.workspaceName,
-        platformLinks: {
-          ...EMPTY_PLATFORM_LINKS,
-          ...env.platformLinks,
-          ...(parsed.platformLinks ?? {}),
-        },
+        platformLinks: pickPlatformLinks(parsed.platformLinks, env.platformLinks),
       };
     }
   } catch {
@@ -116,14 +135,8 @@ function mapRowToProduct(row: SupabaseProductRow): Product {
     name: row.name,
     notes: row.notes ?? '',
     images: Array.isArray(row.images) ? row.images : [],
-    content: {
-      ...EMPTY_CONTENT,
-      ...(row.content ?? {}),
-    },
-    published: {
-      ...EMPTY_PUBLISHED,
-      ...(row.published ?? {}),
-    },
+    content: pickContent(row.content),
+    published: pickPublished(row.published),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -143,8 +156,8 @@ function loadLocalProducts(): Product[] {
       name: String(item.name || 'منتج'),
       notes: String(item.notes || ''),
       images: Array.isArray(item.images) ? item.images : [],
-      content: { ...EMPTY_CONTENT, ...(item.content || {}) },
-      published: { ...EMPTY_PUBLISHED, ...(item.published || {}) },
+      content: pickContent(item.content),
+      published: pickPublished(item.published),
       createdAt: String(item.createdAt || new Date().toISOString()),
       updatedAt: String(item.updatedAt || new Date().toISOString()),
     }));
@@ -209,10 +222,7 @@ export async function fetchRemotePlatformLinks(
       .maybeSingle();
 
     if (error || !data?.platform_links) return null;
-    return {
-      ...EMPTY_PLATFORM_LINKS,
-      ...(data.platform_links as Partial<PlatformLinks>),
-    };
+    return pickPlatformLinks(data.platform_links as Partial<Record<string, unknown>>);
   } catch {
     return null;
   }
@@ -458,8 +468,8 @@ export function importLocalProductsJson(jsonText: string): Product[] {
     name: String(item.name || 'منتج بدون اسم'),
     notes: String(item.notes || ''),
     images: Array.isArray(item.images) ? item.images : [],
-    content: { ...EMPTY_CONTENT, ...(item.content || {}) },
-    published: { ...EMPTY_PUBLISHED, ...(item.published || {}) },
+    content: pickContent(item.content),
+    published: pickPublished(item.published),
     createdAt: String(item.createdAt || new Date().toISOString()),
     updatedAt: String(item.updatedAt || new Date().toISOString()),
   }));

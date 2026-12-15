@@ -41,51 +41,19 @@ export const PLATFORMS: PlatformMeta[] = [
     buttonClass: 'bg-blue-600 hover:bg-blue-700 text-white',
     linkClass: 'text-blue-700 bg-blue-50 hover:bg-blue-100 border-blue-200',
   },
-  {
-    key: 'telegram',
-    label: 'تلجرام',
-    subtitle: 'رسالة قناة مختصرة ومرتبة',
-    placeholder: 'اكتب هنا محتوى قناة التلجرام بالترتيب الذي تريده...',
-    linkPlaceholder: 'https://t.me/your_channel',
-    badgeBg: 'bg-sky-50',
-    badgeText: 'text-sky-700',
-    borderAccent: 'border-sky-200',
-    topBarClass: 'bg-gradient-to-l from-sky-500 to-cyan-600',
-    buttonClass: 'bg-sky-500 hover:bg-sky-600 text-white',
-    linkClass: 'text-sky-700 bg-sky-50 hover:bg-sky-100 border-sky-200',
-  },
-  {
-    key: 'whatsapp',
-    label: 'واتساب',
-    subtitle: 'نص صفحة / كتالوج / جروب',
-    placeholder: 'اكتب هنا محتوى رسالة الواتساب بالتنسيق المطلوب...',
-    linkPlaceholder: 'https://wa.me/201000000000',
-    badgeBg: 'bg-emerald-50',
-    badgeText: 'text-emerald-700',
-    borderAccent: 'border-emerald-200',
-    topBarClass: 'bg-gradient-to-l from-emerald-500 to-teal-600',
-    buttonClass: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    linkClass: 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200',
-  },
 ];
 
 export const EMPTY_CONTENT = {
   instagram: '',
   facebook: '',
-  telegram: '',
-  whatsapp: '',
 };
 
 export const EMPTY_PUBLISHED = {
   instagram: false,
   facebook: false,
-  telegram: false,
-  whatsapp: false,
 };
 
 export const EMPTY_PLATFORM_LINKS: PlatformLinks = {
   instagram: '',
   facebook: '',
-  telegram: '',
-  whatsapp: '',
 };

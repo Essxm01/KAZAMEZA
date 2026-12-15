@@ -17,6 +17,7 @@ import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
+import { PLATFORMS } from './constants/platforms';
 import {
   createProduct,
   deleteProduct,
@@ -165,12 +166,12 @@ export function App() {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.notes.toLowerCase().includes(q) ||
-        Object.values(p.content).some((txt) => txt.toLowerCase().includes(q)),
+        PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q)),
     );
   }, [products, searchQuery]);
 
   const configuredLinksCount = useMemo(
-    () => Object.values(cloudSettings.platformLinks).filter((l) => l.trim().length > 0).length,
+    () => PLATFORMS.filter((p) => cloudSettings.platformLinks[p.key].trim().length > 0).length,
     [cloudSettings.platformLinks],
   );
 
@@ -283,7 +284,7 @@ export function App() {
               <Link2 className="w-4 h-4 text-slate-600" />
               <span className="hidden sm:inline">روابط المنصات</span>
               <span className="sm:hidden">الروابط</span>
-              <span dir="ltr" className="tabular-nums">({configuredLinksCount}/4)</span>
+              <span dir="ltr" className="tabular-nums">({configuredLinksCount}/{PLATFORMS.length})</span>
             </button>
 
             <button
@@ -379,7 +380,7 @@ export function App() {
             </h3>
             <p className="text-sm text-slate-500 max-w-md mx-auto">
               {products.length === 0
-                ? 'اضغط «إضافة منتج جديد» لرفع الصور وكتابة محتوى المنصات الأربع.'
+                ? 'اضغط «إضافة منتج جديد» لرفع الصور وكتابة محتوى إنستجرام وفيسبوك.'
                 : 'جرّب مسح كلمة البحث لعرض جميع المنتجات المتاحة.'}
             </p>
             {products.length === 0 && (

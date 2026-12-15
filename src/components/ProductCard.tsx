@@ -206,7 +206,7 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
         </button>
 
         {/* Platform readiness & publish pills */}
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 gap-2">
           {PLATFORMS.map((platform) => {
             const hasText = product.content[platform.key].trim().length > 0;
             const isPub = product.published[platform.key];
