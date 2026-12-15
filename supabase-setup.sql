@@ -19,33 +19,32 @@ create table if not exists public.workspace_settings (
   updated_at timestamptz not null default now()
 );
 
--- 3. تفعيل الحماية (Row Level Security)
+-- 3. تفعيل Row Level Security مع السماح المباشر لتسهيل الاستخدام على الفريق
 alter table public.products enable row level security;
 alter table public.workspace_settings enable row level security;
 
--- الخيار (أ) الموصى به للخصوصية: السماح فقط لأعضاء الفريق المسجلين (Authenticated)
-drop policy if exists "Team members full access" on public.products;
-create policy "Team members full access"
+drop policy if exists "Direct access products" on public.products;
+create policy "Direct access products"
 on public.products
 for all
-to authenticated
+to anon, authenticated
 using (true)
 with check (true);
 
-drop policy if exists "Team members settings access" on public.workspace_settings;
-create policy "Team members settings access"
+drop policy if exists "Direct access workspace settings" on public.workspace_settings;
+create policy "Direct access workspace settings"
 on public.workspace_settings
 for all
-to authenticated
+to anon, authenticated
 using (true)
 with check (true);
 
--- الخيار (ب): لو عاوز الرابط يفتح مباشرة بدون تسجيل دخول
--- احذف التعليق (--) من السطور التالية لو أردت فتحه بدون تسجيل دخول:
--- create policy "Public read write products" on public.products for all to anon using (true) with check (true);
--- create policy "Public read write settings" on public.workspace_settings for all to anon using (true) with check (true);
+-- 4. إنشاء صف افتراضي لروابط المنصات
+insert into public.workspace_settings (id, platform_links)
+values ('default', '{"instagram":"","facebook":"","telegram":"","whatsapp":""}'::jsonb)
+on conflict (id) do nothing;
 
--- 4. إنشاء Bucket لتخزين صور المنتجات
+-- 5. إنشاء Bucket لتخزين صور المنتجات
 insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do nothing;
@@ -56,14 +55,21 @@ on storage.objects for select
 to public
 using (bucket_id = 'product-images');
 
-drop policy if exists "Team upload product images" on storage.objects;
-create policy "Team upload product images"
+drop policy if exists "Allow upload product images" on storage.objects;
+create policy "Allow upload product images"
 on storage.objects for insert
-to authenticated
+to anon, authenticated
 with check (bucket_id = 'product-images');
 
-drop policy if exists "Team delete product images" on storage.objects;
-create policy "Team delete product images"
+drop policy if exists "Allow update product images" on storage.objects;
+create policy "Allow update product images"
+on storage.objects for update
+to anon, authenticated
+using (bucket_id = 'product-images')
+with check (bucket_id = 'product-images');
+
+drop policy if exists "Allow delete product images" on storage.objects;
+create policy "Allow delete product images"
 on storage.objects for delete
-to authenticated
+to anon, authenticated
 using (bucket_id = 'product-images');
