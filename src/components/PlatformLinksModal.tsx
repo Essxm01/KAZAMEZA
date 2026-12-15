@@ -44,14 +44,14 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
       role="dialog"
       aria-modal="true"
       aria-label="روابط الصفحات الثابتة للمنصات"
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-0 sm:p-3 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto flex flex-col"
+        className="bg-white w-full h-full sm:h-auto sm:max-w-xl sm:rounded-3xl shadow-2xl border-0 sm:border sm:border-slate-200 overflow-hidden sm:my-auto flex flex-col"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -79,7 +79,7 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           {PLATFORMS.map((platform) => {
             const val = draft[platform.key];
             const previewUrl = val.trim() ? normalizeUrl(val) : '';
@@ -120,26 +120,26 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
                     setDraft((prev) => ({ ...prev, [platform.key]: e.target.value }))
                   }
                   placeholder={platform.linkPlaceholder}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 sm:py-2 text-base sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
             );
           })}
         </div>
 
-        <div className="px-5 py-4 border-t border-slate-200 bg-white flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200 bg-white flex items-center justify-end gap-2 sticky bottom-0">
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-bold hover:bg-slate-100"
+            className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-bold hover:bg-slate-100"
           >
             إلغاء
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold disabled:opacity-60"
+            className="flex-[2] sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'جاري الحفظ...' : 'حفظ الروابط'}</span>

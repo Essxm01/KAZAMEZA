@@ -88,21 +88,12 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
     <article className="group bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md hover:border-slate-300 transition-all duration-200 overflow-hidden flex flex-col">
       {/* Interactive Carousel Preview */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-label={`معاينة ${product.name}`}
         onClick={handlePreviewClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onOpen(product);
-          }
-        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
-        className={`relative aspect-[4/3] w-full bg-slate-50 overflow-hidden border-b border-slate-100 select-none touch-pan-y focus:outline-none ${
+        className={`relative aspect-[4/3] w-full bg-slate-50 overflow-hidden border-b border-slate-100 select-none touch-pan-y ${
           hasMultiple ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
         }`}
       >
@@ -135,9 +126,12 @@ export function ProductCard({ product, onOpen, onEdit, onDelete }: ProductCardPr
 
         {/* Image count / active index badge */}
         <div className="absolute top-3 left-3 pointer-events-none z-10">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white/95 text-slate-800 shadow-xs tabular-nums">
+          <span
+            dir="ltr"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-white/95 text-slate-800 shadow-xs tabular-nums"
+          >
             <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
-            {hasMultiple ? `${safeIndex + 1} / ${images.length}` : images.length}
+            <span>{hasMultiple ? `${safeIndex + 1} / ${images.length}` : images.length}</span>
           </span>
         </div>
 

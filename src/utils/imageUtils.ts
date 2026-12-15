@@ -140,3 +140,51 @@ export async function copyImageToClipboard(imageUrl: string): Promise<void> {
 
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
 }
+
+export function isMobileShareSupported(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function';
+}
+
+export async function shareProductImages(
+  productName: string,
+  images: ProductImage[],
+): Promise<boolean> {
+  if (!isMobileShareSupported() || images.length === 0) return false;
+
+  const files: File[] = await Promise.all(
+    images.map(async (img, idx) => {
+      const blob = await urlToBlob(img.url);
+      // Convert SVG demo images to PNG so mobile share sheets accept them cleanly
+      if (blob.type === 'image/svg+xml') {
+        const loaded = await loadImage(img.url);
+        const canvas = document.createElement('canvas');
+        canvas.width = loaded.naturalWidth || 800;
+        canvas.height = loaded.naturalHeight || 800;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(loaded, 0, 0, canvas.width, canvas.height);
+          const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+          if (pngBlob) {
+            return new File([pngBlob], `${sanitizeFileName(productName)}-${idx + 1}.png`, {
+              type: 'image/png',
+            });
+          }
+        }
+      }
+      const ext = getExtensionFromBlob(blob, img.name);
+      return new File([blob], `${sanitizeFileName(productName)}-${idx + 1}.${ext}`, {
+        type: blob.type || 'image/jpeg',
+      });
+    }),
+  );
+
+  if (!navigator.canShare({ files })) {
+    return false;
+  }
+
+  await navigator.share({
+    title: productName,
+    files,
+  });
+  return true;
+}
