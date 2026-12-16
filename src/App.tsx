@@ -159,7 +159,7 @@ export function App() {
   }, [cloudSettings.supabaseUrl, cloudSettings.supabaseAnonKey, cloudSettings.requireAuth]);
 
   useEffect(() => {
-    document.title = `${cloudSettings.workspaceName} | مساحتك الشخصية`;
+    document.title = cloudSettings.workspaceName;
   }, [cloudSettings.workspaceName]);
 
   const activeProduct = useMemo(
@@ -287,7 +287,7 @@ export function App() {
               <BrandLogo className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-[13px] sm:text-base font-black text-slate-900 leading-tight truncate">
+              <h1 dir="auto" className="text-[13px] sm:text-base font-black text-slate-900 leading-tight truncate text-right">
                 {cloudSettings.workspaceName}
               </h1>
               <p className="hidden sm:block text-[11px] text-slate-500">

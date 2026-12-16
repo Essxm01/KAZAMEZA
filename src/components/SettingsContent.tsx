@@ -55,7 +55,7 @@ export function SettingsContent({
     try {
       await onSaveSettings({
         ...settings,
-        workspaceName: workspaceName.trim() || 'استوديو المنتجات الشخصي',
+        workspaceName: workspaceName.trim() || 'Kazameza | Social',
         supabaseUrl: supabaseUrl.trim(),
         supabaseAnonKey: supabaseAnonKey.trim(),
         requireAuth,
@@ -80,7 +80,7 @@ export function SettingsContent({
     try {
       await onSaveSettings({
         ...settings,
-        workspaceName: workspaceName.trim() || 'استوديو المنتجات الشخصي',
+        workspaceName: workspaceName.trim() || 'Kazameza | Social',
         supabaseUrl: '',
         supabaseAnonKey: '',
         requireAuth: false,
@@ -172,7 +172,7 @@ export function SettingsContent({
             type="text"
             value={workspaceName}
             onChange={(e) => setWorkspaceName(e.target.value)}
-            placeholder="مثال: KAZAMEZA | مستودع المطبخ والرفايع"
+            placeholder="مثال: Kazameza | Social"
             className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
           />
         </div>

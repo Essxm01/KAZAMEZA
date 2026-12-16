@@ -15,7 +15,12 @@ const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
 const CLOUD_SETTINGS_KEY = 'pch_cloud_settings_v1';
 const STORAGE_BUCKET = 'product-images';
 
-const DEFAULT_WORKSPACE_NAME = 'استوديو المنتجات الشخصي';
+const DEFAULT_WORKSPACE_NAME = 'Kazameza | Social';
+const LEGACY_WORKSPACE_NAMES = new Set([
+  'KAZAMEZA | مركز تسليم المنتجات',
+  'مركز تسليم المنتجات',
+  'استوديو المنتجات الشخصي',
+]);
 
 interface SupabaseProductRow {
   id: string;
@@ -78,11 +83,14 @@ export function loadCloudSettings(): CloudSettings {
     const raw = localStorage.getItem(CLOUD_SETTINGS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<CloudSettings>;
+      const savedName = parsed.workspaceName?.trim();
+      const workspaceName =
+        savedName && !LEGACY_WORKSPACE_NAMES.has(savedName) ? savedName : env.workspaceName;
       return {
         supabaseUrl: parsed.supabaseUrl?.trim() || env.url,
         supabaseAnonKey: parsed.supabaseAnonKey?.trim() || env.anonKey,
         requireAuth: parsed.requireAuth ?? env.requireAuth,
-        workspaceName: parsed.workspaceName?.trim() || env.workspaceName,
+        workspaceName,
         platformLinks: pickPlatformLinks(parsed.platformLinks, env.platformLinks),
       };
     }
