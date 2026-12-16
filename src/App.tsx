@@ -7,17 +7,16 @@ import {
   HardDrive,
   Loader2,
   LogOut,
-  Moon,
   Package,
   Plus,
   Search,
   Settings,
-  Sun,
   Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
+import { BrandLogo } from './components/BrandLogo';
 import { PlatformIcon } from './components/PlatformIcon';
 import { PlatformLinksModal } from './components/PlatformLinksModal';
 import { ProductCard } from './components/ProductCard';
@@ -35,12 +34,10 @@ import {
   importLocalProductsJson,
   isCloudConfigured,
   loadCloudSettings,
-  loadThemeMode,
   normalizeUrl,
   resetLocalDemoProducts,
   saveCloudSettings,
   saveRemotePlatformLinks,
-  saveThemeMode,
   signOutTeamMember,
   updateProduct,
   updateProductPublished,
@@ -50,16 +47,10 @@ import type {
   PlatformLinks,
   Product,
   ProductDraft,
-  ThemeMode,
 } from './types';
 
 export function App() {
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(() => loadCloudSettings());
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    const initial = loadThemeMode();
-    document.documentElement.classList.toggle('dark', initial === 'dark');
-    return initial;
-  });
 
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,11 +71,6 @@ export function App() {
 
   const cloudMode = isCloudConfigured(cloudSettings);
   const needsAuth = cloudMode && cloudSettings.requireAuth && !userEmail;
-
-  const handleChangeTheme = (next: ThemeMode) => {
-    setTheme(next);
-    saveThemeMode(next);
-  };
 
   const loadWorkspace = useCallback(async (settings: CloudSettings) => {
     setLoading(true);
@@ -279,8 +265,6 @@ export function App() {
           <SettingsModal
             settings={cloudSettings}
             productCount={products.length}
-            theme={theme}
-            onChangeTheme={handleChangeTheme}
             onClose={() => setSettingsOpen(false)}
             onSaveSettings={handleSaveSettings}
             onExportJson={() => exportProductsJson(products)}
@@ -293,21 +277,21 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F4F6] dark:bg-[#0e1015] text-slate-900 dark:text-slate-100">
-      {/* Compact Single Top Header */}
-      <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#171a21]/90 backdrop-blur-xl border-b border-black/5 dark:border-white/10">
+    <div className="min-h-screen flex flex-col bg-[#F3F4F6] text-slate-900">
+      {/* Compact Single Top Header (Light Mode Only) */}
+      <header className="sticky top-0 z-30 bg-white/92 backdrop-blur-xl border-b border-black/5">
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2.5">
-          {/* Personal Brand */}
+          {/* Kitchenware & Bridal Brand Logo */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF5A00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] shrink-0">
-              <Package className="w-4 h-4 sm:w-5 sm:h-5" />
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF5E00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] shrink-0">
+              <BrandLogo className="w-6 h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-tight truncate">
+              <h1 className="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">
                 {cloudSettings.workspaceName}
               </h1>
-              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
-                كل منتجاتك وروابطك في مكان واحد — انستجرام وفيسبوك
+              <p className="hidden sm:block text-[11px] text-slate-500">
+                مستودع تسويق أدوات المطبخ والرفايع وتجهيز العرايس — إنستجرام وفيسبوك
               </p>
             </div>
           </div>
@@ -316,26 +300,12 @@ export function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => handleChangeTheme(theme === 'dark' ? 'light' : 'dark')}
-              title={theme === 'dark' ? 'الوضع الفاتح' : 'الوضع الليلي'}
-              aria-label="تبديل المظهر"
-              className="p-2 rounded-xl bg-[#F3F4F6] dark:bg-[#21252d] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition-colors"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setSettingsOpen(true)}
               title="الإعدادات والمزامنة والنسخ الاحتياطي"
               className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
                 cloudMode
-                  ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-[#F3F4F6] dark:bg-[#21252d] border-transparent text-slate-700 dark:text-slate-200'
+                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                  : 'bg-[#F3F4F6] border-transparent text-slate-700 hover:bg-slate-200/80'
               }`}
             >
               {cloudMode ? <Cloud className="w-3.5 h-3.5" /> : <HardDrive className="w-3.5 h-3.5" />}
@@ -349,7 +319,7 @@ export function App() {
                 onClick={() => void handleSignOut()}
                 title={`تسجيل الخروج (${userEmail})`}
                 aria-label="تسجيل الخروج"
-                className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors"
+                className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -370,9 +340,135 @@ export function App() {
 
       {/* Main Single-Page Workspace */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 py-4 space-y-4">
-        {/* Compact All-in-One Bento Row (Stats + Quick Pages + Search/Filter side by side) */}
+        {/* Compact Bento Row: Search+Filter (Right) | Quick Pages (Middle) | Orange Summary (Left) */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-          {/* Tile 1: Compact Orange Summary Card */}
+          {/* Tile 1 (Right in RTL): Search & 3 Filter Tabs */}
+          <div className="lg:col-span-5 bento-card rounded-[22px] p-3 flex flex-col justify-between gap-2">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ابحث باسم المنتج أو النص..."
+                className="w-full rounded-xl bg-[#F6F7F9] focus:bg-white border border-transparent focus:border-[#FF4D00] pr-9 pl-8 py-1.5 text-base sm:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="مسح البحث"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-200/80 text-slate-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]">
+              <button
+                type="button"
+                onClick={() => setPublishFilter('all')}
+                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
+                  publishFilter === 'all'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                الكل ({products.length.toLocaleString('ar-EG')})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublishFilter('pending')}
+                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
+                  publishFilter === 'pending'
+                    ? 'bg-[#FF4D00] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                لم يُنشر ({pendingCount.toLocaleString('ar-EG')})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPublishFilter('published')}
+                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
+                  publishFilter === 'published'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-emerald-700 hover:bg-emerald-50/70'
+                }`}
+              >
+                تم النشر ({publishedCount.toLocaleString('ar-EG')})
+              </button>
+            </div>
+          </div>
+
+          {/* Tile 2 (Middle): Direct Quick Social Pages */}
+          <div className="lg:col-span-3 bento-card rounded-[22px] p-3 flex flex-col justify-between gap-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[11px] font-extrabold text-slate-500">
+                صفحاتك السريعة
+              </span>
+              <button
+                type="button"
+                onClick={() => setLinksOpen(true)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D00] hover:underline"
+              >
+                <Edit3 className="w-3 h-3" />
+                <span>تعديل الروابط</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {PLATFORMS.map((platform) => {
+                const rawLink = cloudSettings.platformLinks[platform.key]?.trim() || '';
+                const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
+
+                if (pageUrl) {
+                  return (
+                    <a
+                      key={platform.key}
+                      href={pageUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`فتح صفحتك على ${platform.label}`}
+                      className={`px-2.5 py-2 rounded-xl border ${platform.borderAccent} ${platform.softSurfaceClass} hover:shadow-xs transition-all flex items-center justify-between gap-1.5 min-w-0`}
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className={`w-6 h-6 rounded-lg ${platform.iconBgClass} flex items-center justify-center shrink-0`}>
+                          <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="text-xs font-extrabold text-slate-900 truncate">
+                          {platform.label}
+                        </span>
+                      </div>
+                      <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
+                    </a>
+                  );
+                }
+
+                return (
+                  <button
+                    key={platform.key}
+                    type="button"
+                    onClick={() => setLinksOpen(true)}
+                    className="px-2.5 py-2 rounded-xl border border-dashed border-slate-200 bg-[#F6F7F9] hover:border-[#FF4D00]/50 transition-colors flex items-center justify-between gap-1.5 text-right min-w-0"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="w-6 h-6 rounded-lg bg-slate-200/80 text-slate-500 flex items-center justify-center shrink-0">
+                        <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-xs font-bold text-slate-600 truncate">
+                        {platform.label}
+                      </span>
+                    </div>
+                    <Plus className="w-3 h-3 text-slate-400 shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tile 3 (Left in RTL): Compact Orange Summary Card */}
           <div className="lg:col-span-4 rounded-[22px] bg-gradient-to-l from-[#FF5500] to-[#ED3900] text-white p-3.5 shadow-[0_8px_22px_-8px_rgba(255,77,0,0.45)] flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -415,155 +511,29 @@ export function App() {
               />
             </div>
           </div>
-
-          {/* Tile 2: Direct Quick Social Pages */}
-          <div className="lg:col-span-3 bento-card rounded-[22px] p-3 flex flex-col justify-between gap-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-extrabold text-slate-500 dark:text-slate-400">
-                صفحاتك السريعة
-              </span>
-              <button
-                type="button"
-                onClick={() => setLinksOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D00] hover:underline"
-              >
-                <Edit3 className="w-3 h-3" />
-                <span>تعديل الروابط</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {PLATFORMS.map((platform) => {
-                const rawLink = cloudSettings.platformLinks[platform.key]?.trim() || '';
-                const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
-
-                if (pageUrl) {
-                  return (
-                    <a
-                      key={platform.key}
-                      href={pageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={`فتح صفحتك على ${platform.label}`}
-                      className={`px-2.5 py-2 rounded-xl border ${platform.borderAccent} ${platform.softSurfaceClass} hover:shadow-xs transition-all flex items-center justify-between gap-1.5 min-w-0`}
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-6 h-6 rounded-lg ${platform.iconBgClass} flex items-center justify-center shrink-0`}>
-                          <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                          {platform.label}
-                        </span>
-                      </div>
-                      <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                    </a>
-                  );
-                }
-
-                return (
-                  <button
-                    key={platform.key}
-                    type="button"
-                    onClick={() => setLinksOpen(true)}
-                    className="px-2.5 py-2 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 bg-[#F6F7F9] dark:bg-[#21252d] hover:border-[#FF4D00]/50 transition-colors flex items-center justify-between gap-1.5 text-right min-w-0"
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-6 h-6 rounded-lg bg-slate-200/80 dark:bg-slate-700 text-slate-500 flex items-center justify-center shrink-0">
-                        <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
-                      </span>
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">
-                        {platform.label}
-                      </span>
-                    </div>
-                    <Plus className="w-3 h-3 text-slate-400 shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Tile 3: Search & Filter Side-by-Side */}
-          <div className="lg:col-span-5 bento-card rounded-[22px] p-3 flex flex-col justify-between gap-2">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث باسم المنتج أو النص..."
-                className="w-full rounded-xl bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] border border-transparent focus:border-[#FF4D00] pr-9 pl-8 py-1.5 text-base sm:text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="مسح البحث"
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6] dark:bg-[#21252d]">
-              <button
-                type="button"
-                onClick={() => setPublishFilter('all')}
-                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
-                  publishFilter === 'all'
-                    ? 'bg-white dark:bg-[#171a21] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                الكل ({products.length.toLocaleString('ar-EG')})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPublishFilter('pending')}
-                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
-                  publishFilter === 'pending'
-                    ? 'bg-[#FF4D00] text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                لم يُنشر ({pendingCount.toLocaleString('ar-EG')})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPublishFilter('published')}
-                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
-                  publishFilter === 'published'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30'
-                }`}
-              >
-                تم النشر ({publishedCount.toLocaleString('ar-EG')})
-              </button>
-            </div>
-          </div>
         </section>
 
         {error && (
-          <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-sm font-semibold">
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
             {error}
           </div>
         )}
 
         {/* Products Grid Immediately Visible Above the Fold */}
         {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
+          <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
             <Loader2 className="w-8 h-8 animate-spin text-[#FF4D00]" />
             <span className="text-sm font-bold">جاري تحميل منتجاتك...</span>
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="bento-card rounded-[24px] border-dashed py-14 px-4 text-center space-y-3">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 dark:bg-orange-950/50 text-[#FF4D00] flex items-center justify-center">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 text-[#FF4D00] flex items-center justify-center">
               <Package className="w-7 h-7" />
             </div>
-            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+            <h3 className="text-base font-extrabold text-slate-900">
               {products.length === 0 ? 'لا توجد منتجات بعد' : 'لا توجد منتجات مطابقة'}
             </h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            <p className="text-sm text-slate-500 max-w-md mx-auto">
               {products.length === 0
                 ? 'اضغط «إضافة منتج» لرفع الصور وتجهيز محتوى إنستجرام وفيسبوك.'
                 : 'جرّب تغيير الفلتر أو مسح كلمة البحث لعرض منتجاتك.'}
@@ -634,8 +604,6 @@ export function App() {
         <SettingsModal
           settings={cloudSettings}
           productCount={products.length}
-          theme={theme}
-          onChangeTheme={handleChangeTheme}
           onClose={() => setSettingsOpen(false)}
           onSaveSettings={handleSaveSettings}
           onExportJson={() => exportProductsJson(products)}
@@ -653,24 +621,24 @@ export function App() {
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div className="bento-card w-full max-w-md rounded-[28px] p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
-              <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
-              <h3 className="font-extrabold text-slate-900 dark:text-white text-base">
+              <h3 className="font-extrabold text-slate-900 text-base">
                 تأكيد حذف المنتج
               </h3>
             </div>
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-600 leading-relaxed">
               هل أنت متأكد من حذف المنتج{' '}
-              <strong className="text-slate-900 dark:text-white">«{deletingProduct.name}»</strong>؟ لا يمكن التراجع عن هذه الخطوة.
+              <strong className="text-slate-900">«{deletingProduct.name}»</strong>؟ لا يمكن التراجع عن هذه الخطوة.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={deleteLoading}
                 onClick={() => setDeletingProduct(null)}
-                className="px-4 py-2.5 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] text-slate-700 dark:text-slate-200 text-sm font-bold hover:bg-slate-200 dark:hover:bg-slate-700"
+                className="px-4 py-2.5 rounded-2xl bg-[#F3F4F6] text-slate-700 text-sm font-bold hover:bg-slate-200"
               >
                 إلغاء
               </button>

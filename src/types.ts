@@ -1,7 +1,5 @@
 export type PlatformKey = 'instagram' | 'facebook';
 
-export type ThemeMode = 'light' | 'dark';
-
 export interface ProductImage {
   id: string;
   url: string;

@@ -8,13 +8,11 @@ import type {
   Product,
   ProductDraft,
   ProductImage,
-  ThemeMode,
 } from '../types';
 import { compressImageToDataUrl } from '../utils/imageUtils';
 
 const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
 const CLOUD_SETTINGS_KEY = 'pch_cloud_settings_v1';
-const THEME_STORAGE_KEY = 'pch_theme_v1';
 const STORAGE_BUCKET = 'product-images';
 
 const DEFAULT_WORKSPACE_NAME = 'استوديو المنتجات الشخصي';
@@ -103,20 +101,6 @@ export function loadCloudSettings(): CloudSettings {
 
 export function saveCloudSettings(settings: CloudSettings): void {
   localStorage.setItem(CLOUD_SETTINGS_KEY, JSON.stringify(settings));
-}
-
-export function loadThemeMode(): ThemeMode {
-  try {
-    const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    return raw === 'dark' ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
-export function saveThemeMode(theme: ThemeMode): void {
-  localStorage.setItem(THEME_STORAGE_KEY, theme);
-  document.documentElement.classList.toggle('dark', theme === 'dark');
 }
 
 export function isCloudConfigured(settings: CloudSettings): boolean {

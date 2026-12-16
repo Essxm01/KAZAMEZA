@@ -1,7 +1,8 @@
-import { Loader2, Package, Settings } from 'lucide-react';
+import { Loader2, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { signInTeamMember } from '../services/storage';
 import type { CloudSettings } from '../types';
+import { BrandLogo } from './BrandLogo';
 
 interface AuthGateProps {
   settings: CloudSettings;
@@ -45,7 +46,7 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
       <div className="w-full max-w-sm mx-auto space-y-8 my-auto">
         <div className="text-center space-y-4">
           <div className="w-20 h-20 mx-auto rounded-[24px] bg-gradient-to-br from-[#FF5E00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_14px_30px_-6px_rgba(255,77,0,0.45)]">
-            <Package className="w-10 h-10 stroke-[2]" />
+            <BrandLogo className="w-11 h-11" />
           </div>
           <div className="space-y-1.5">
             <h1 className="text-2xl font-black text-slate-900 dark:text-white">أهلاً بعودتك</h1>

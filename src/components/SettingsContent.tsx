@@ -4,22 +4,18 @@ import {
   Download,
   HardDrive,
   Lock,
-  Moon,
   RotateCcw,
   Save,
   Store,
-  Sun,
   Upload,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { isCloudConfigured } from '../services/storage';
-import type { CloudSettings, ThemeMode } from '../types';
+import type { CloudSettings } from '../types';
 
 export interface SettingsContentProps {
   settings: CloudSettings;
   productCount: number;
-  theme: ThemeMode;
-  onChangeTheme: (next: ThemeMode) => void;
   onSaveSettings: (next: CloudSettings) => Promise<void>;
   onExportJson: () => void;
   onImportJson: (jsonText: string) => void;
@@ -30,8 +26,6 @@ export interface SettingsContentProps {
 export function SettingsContent({
   settings,
   productCount,
-  theme,
-  onChangeTheme,
   onSaveSettings,
   onExportJson,
   onImportJson,
@@ -162,45 +156,7 @@ export function SettingsContent({
         </div>
       </div>
 
-      {/* Group 1: المظهر (Modeled directly after Screenshot 15) */}
-      <div className="space-y-1.5">
-        <div className="text-xs font-bold text-slate-400 dark:text-slate-500 px-2">المظهر</div>
-        <div className="bento-card rounded-[24px] p-3.5 sm:p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-orange-50 dark:bg-orange-950/50 text-[#FF4D00] flex items-center justify-center shrink-0">
-              {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-            </div>
-            <span className="text-sm font-extrabold text-slate-900 dark:text-white">الوضع</span>
-          </div>
-
-          <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d]">
-            <button
-              type="button"
-              onClick={() => onChangeTheme('light')}
-              className={`px-4 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
-                theme === 'light'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-              }`}
-            >
-              فاتح
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeTheme('dark')}
-              className={`px-4 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
-                theme === 'dark'
-                  ? 'bg-[#171a21] text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
-              }`}
-            >
-              ليلي
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Group 2: المساحة الشخصية */}
+      {/* Group 1: المساحة الشخصية */}
       <div className="space-y-1.5">
         <div className="text-xs font-bold text-slate-400 dark:text-slate-500 px-2">المساحة الشخصية</div>
         <div className="bento-card rounded-[24px] p-4 space-y-2.5">
