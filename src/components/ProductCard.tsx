@@ -127,10 +127,10 @@ export function ProductCard({
 
   return (
     <article
-      className={`group bento-card rounded-3xl transition-all duration-200 overflow-hidden flex flex-col hover:-translate-y-0.5 hover:shadow-[0_12px_30px_-8px_rgba(15,23,42,0.1)] ${
+      className={`group bento-card rounded-[24px] transition-all duration-200 overflow-hidden flex flex-col hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-8px_rgba(15,23,42,0.09)] ${
         product.isPublished
-          ? '!border-emerald-300/90 ring-1 ring-emerald-100/90'
-          : 'hover:border-slate-300'
+          ? '!border-emerald-300/90 dark:!border-emerald-800/80 ring-1 ring-emerald-100 dark:ring-emerald-950/60'
+          : ''
       }`}
     >
       {/* Bento Padded Image Frame */}
@@ -141,7 +141,7 @@ export function ProductCard({
           onPointerMove={handlePointerMove}
           onPointerUp={finishDrag}
           onPointerCancel={finishDrag}
-          className={`relative aspect-[4/3] w-full rounded-2xl bg-slate-100/80 overflow-hidden border border-slate-200/60 select-none touch-pan-y ${
+          className={`relative aspect-[4/3] w-full rounded-[18px] bg-[#F3F4F6] dark:bg-[#21252d] overflow-hidden select-none touch-pan-y ${
             hasMultiple ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
           }`}
         >
@@ -162,13 +162,13 @@ export function ProductCard({
                   alt={`${product.name} - ${idx + 1}`}
                   draggable={false}
                   className={`w-full h-full shrink-0 object-cover select-none pointer-events-none transition-opacity ${
-                    product.isPublished ? 'opacity-90' : ''
+                    product.isPublished ? 'opacity-85' : ''
                   }`}
                 />
               ))}
             </div>
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+            <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 dark:text-slate-500 gap-2">
               <Package className="w-10 h-10 stroke-[1.5]" />
               <span className="text-xs font-semibold">بدون صور</span>
             </div>
@@ -178,22 +178,22 @@ export function ProductCard({
           <div className="absolute top-2.5 left-2.5 pointer-events-none z-10">
             <span
               dir="ltr"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-900/75 backdrop-blur-md text-white shadow-xs tabular-nums"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-black/60 backdrop-blur-md text-white tabular-nums"
             >
-              <ImageIcon className="w-3 h-3 opacity-85" />
+              <ImageIcon className="w-3 h-3 opacity-90" />
               <span>{hasMultiple ? `${safeIndex + 1} / ${images.length}` : images.length}</span>
             </span>
           </div>
 
           {/* Published badge */}
           {product.isPublished && (
-            <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-600/95 backdrop-blur-md text-white shadow-xs pointer-events-none z-10">
+            <div className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-600 text-white shadow-xs pointer-events-none z-10">
               <CheckCircle2 className="w-3.5 h-3.5" />
               <span>تم النشر</span>
             </div>
           )}
 
-          {/* Arrows & Dots when there are multiple images */}
+          {/* Arrows & Dots */}
           {hasMultiple && (
             <>
               <button
@@ -220,7 +220,6 @@ export function ProductCard({
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
-              {/* Dots */}
               <div className="absolute bottom-2 inset-x-0 flex items-center justify-center gap-1.5 z-10">
                 {images.map((img, idx) => (
                   <button
@@ -233,7 +232,7 @@ export function ProductCard({
                     }}
                     className={`h-1.5 rounded-full transition-all shadow-xs ${
                       idx === safeIndex
-                        ? 'w-4 bg-white ring-1 ring-slate-900/20'
+                        ? 'w-4 bg-white ring-1 ring-black/15'
                         : 'w-1.5 bg-white/75 hover:bg-white'
                     }`}
                   />
@@ -245,27 +244,27 @@ export function ProductCard({
       </div>
 
       {/* Card Body */}
-      <div className="p-3.5 sm:p-4 flex-1 flex flex-col gap-3">
+      <div className="p-4 flex-1 flex flex-col gap-3">
         <div className="space-y-1.5">
           <button
             type="button"
             onClick={() => onOpen(product)}
             className="text-right focus:outline-none w-full"
           >
-            <h3 className="font-extrabold text-slate-900 text-[15px] sm:text-base leading-snug line-clamp-2 group-hover:text-slate-700 transition-colors">
+            <h3 className="font-extrabold text-slate-900 dark:text-white text-[15px] sm:text-base leading-snug line-clamp-2 group-hover:text-[#FF4D00] transition-colors">
               {product.name}
             </h3>
           </button>
 
           {product.notes && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50/80 border border-amber-200/60 text-amber-900 text-[11px] font-medium">
-              <StickyNote className="w-3 h-3 text-amber-600 shrink-0" />
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-[11px] font-semibold">
+              <StickyNote className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
               <span className="truncate">{product.notes}</span>
             </div>
           )}
         </div>
 
-        {/* 2 Bento Platform Mini-Tiles with 1-tap Quick Copy */}
+        {/* 2 Soft Pastel Platform Tiles with 1-tap Quick Copy */}
         <div className="grid grid-cols-2 gap-2">
           {PLATFORMS.map((platform) => {
             const text = product.content[platform.key];
@@ -275,27 +274,29 @@ export function ProductCard({
             return (
               <div
                 key={platform.key}
-                className={`rounded-2xl border p-2.5 flex items-center justify-between gap-2 transition-colors ${
+                className={`rounded-2xl p-2.5 flex items-center justify-between gap-2 transition-colors border ${
                   hasText
                     ? `${platform.softSurfaceClass} ${platform.borderAccent}`
-                    : 'bg-slate-50/70 border-slate-200/70'
+                    : 'bg-[#F6F7F9] dark:bg-[#21252d] border-transparent'
                 }`}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${
-                      hasText ? platform.iconBgClass : 'bg-slate-200/80 text-slate-500'
+                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
+                      hasText
+                        ? platform.iconBgClass
+                        : 'bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-900 leading-tight truncate">
+                    <div className="text-xs font-extrabold text-slate-900 dark:text-white leading-tight truncate">
                       {platform.label}
                     </div>
                     <div
                       className={`text-[10px] font-bold leading-tight ${
-                        hasText ? platform.badgeText : 'text-slate-400'
+                        hasText ? platform.badgeText : 'text-slate-400 dark:text-slate-500'
                       }`}
                     >
                       {hasText ? 'جاهز للنسخ' : 'فارغ'}
@@ -311,7 +312,7 @@ export function ProductCard({
                     className={`shrink-0 p-1.5 rounded-xl border text-[11px] font-bold transition-all ${
                       isCopied
                         ? 'bg-emerald-600 border-emerald-600 text-white'
-                        : 'bg-white/90 hover:bg-white border-slate-200 text-slate-700 hover:text-slate-900 shadow-2xs'
+                        : 'bg-white dark:bg-[#171a21] hover:bg-slate-50 dark:hover:bg-[#262b35] border-slate-200/90 dark:border-slate-700 text-slate-700 dark:text-slate-200'
                     }`}
                   >
                     {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -330,26 +331,26 @@ export function ProductCard({
           title={product.isPublished ? 'اضغط لإلغاء علامة تم النشر' : 'اضغط لتعليم المنتج أنه تم نشره'}
           className={`w-full py-2 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-60 ${
             product.isPublished
-              ? 'bg-emerald-50/90 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
-              : 'bg-slate-50/90 border-slate-200/90 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/70'
+              : 'bg-[#F6F7F9] dark:bg-[#21252d] border-slate-200/80 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 hover:border-emerald-300 hover:text-emerald-700 dark:hover:text-emerald-300'
           }`}
         >
           {toggling ? (
             <Loader2 className="w-4 h-4 animate-spin" />
           ) : product.isPublished ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           ) : (
-            <Circle className="w-4 h-4 text-slate-400" />
+            <Circle className="w-4 h-4 text-slate-400 dark:text-slate-500" />
           )}
           <span>{product.isPublished ? 'تم النشر بنجاح (اضغط للتراجع)' : 'تعليم أنه تم النشر'}</span>
         </button>
 
         {/* Footer Actions */}
-        <div className="mt-auto pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+        <div className="mt-auto pt-2 border-t border-slate-100 dark:border-white/5 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onOpen(product)}
-            className="flex-1 py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white text-xs sm:text-sm font-bold transition-all text-center shadow-xs"
+            className="flex-1 py-2.5 px-3 rounded-2xl bg-[#181A1F] dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 active:scale-[0.99] text-white dark:text-slate-900 text-xs sm:text-sm font-extrabold transition-all text-center"
           >
             فتح الصور والمحتوى
           </button>
@@ -359,7 +360,7 @@ export function ProductCard({
             onClick={() => onEdit(product)}
             title="تعديل المنتج"
             aria-label="تعديل المنتج"
-            className="p-2.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            className="p-2.5 rounded-2xl bg-[#F6F7F9] dark:bg-[#21252d] text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors"
           >
             <Edit3 className="w-4 h-4" />
           </button>
@@ -369,7 +370,7 @@ export function ProductCard({
             onClick={() => onDelete(product)}
             title="حذف المنتج"
             aria-label="حذف المنتج"
-            className="p-2.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors"
+            className="p-2.5 rounded-2xl bg-rose-50/80 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950/70 transition-colors"
           >
             <Trash2 className="w-4 h-4" />
           </button>

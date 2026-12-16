@@ -4,23 +4,29 @@ import {
   Cloud,
   ExternalLink,
   HardDrive,
+  Home,
+  LayoutGrid,
   Link2,
   Loader2,
   LogOut,
+  Moon,
   Package,
   Plus,
   Search,
   Settings,
+  Sun,
   Trash2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
+import { PagesView } from './components/PagesView';
 import { PlatformIcon } from './components/PlatformIcon';
 import { PlatformLinksModal } from './components/PlatformLinksModal';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductEditorModal } from './components/ProductEditorModal';
+import { SettingsContent } from './components/SettingsContent';
 import { SettingsModal } from './components/SettingsModal';
 import { PLATFORMS } from './constants/platforms';
 import {
@@ -33,23 +39,41 @@ import {
   importLocalProductsJson,
   isCloudConfigured,
   loadCloudSettings,
+  loadThemeMode,
   normalizeUrl,
   resetLocalDemoProducts,
   saveCloudSettings,
   saveRemotePlatformLinks,
+  saveThemeMode,
   signOutTeamMember,
   updateProduct,
   updateProductPublished,
 } from './services/storage';
 import type {
+  AppTab,
   CloudSettings,
   PlatformLinks,
   Product,
   ProductDraft,
+  ThemeMode,
 } from './types';
+
+const NAV_ITEMS: { id: AppTab; label: string; icon: typeof Home }[] = [
+  { id: 'home', label: 'الرئيسية', icon: Home },
+  { id: 'products', label: 'المنتجات', icon: LayoutGrid },
+  { id: 'pages', label: 'صفحاتي', icon: Link2 },
+  { id: 'settings', label: 'الإعدادات', icon: Settings },
+];
 
 export function App() {
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(() => loadCloudSettings());
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    const initial = loadThemeMode();
+    document.documentElement.classList.toggle('dark', initial === 'dark');
+    return initial;
+  });
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
+
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +93,11 @@ export function App() {
 
   const cloudMode = isCloudConfigured(cloudSettings);
   const needsAuth = cloudMode && cloudSettings.requireAuth && !userEmail;
+
+  const handleChangeTheme = (next: ThemeMode) => {
+    setTheme(next);
+    saveThemeMode(next);
+  };
 
   const loadWorkspace = useCallback(async (settings: CloudSettings) => {
     setLoading(true);
@@ -263,6 +292,8 @@ export function App() {
           <SettingsModal
             settings={cloudSettings}
             productCount={products.length}
+            theme={theme}
+            onChangeTheme={handleChangeTheme}
             onClose={() => setSettingsOpen(false)}
             onSaveSettings={handleSaveSettings}
             onExportJson={() => exportProductsJson(products)}
@@ -274,366 +305,564 @@ export function App() {
     );
   }
 
+  const renderSearchAndFilterBar = (showFilterPills = true) => (
+    <div className="space-y-3">
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="ابحث في منتجاتك..."
+          className="w-full rounded-[18px] bg-white dark:bg-[#171a21] border border-black/5 dark:border-white/10 shadow-[0_2px_10px_rgba(15,23,42,0.03)] pr-11 pl-10 py-3 text-base sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-all"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="مسح البحث"
+            className="absolute left-3 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {showFilterPills && (
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-200/60 dark:bg-[#171a21] border border-black/[0.04] dark:border-white/5">
+          <button
+            type="button"
+            onClick={() => setPublishFilter('all')}
+            className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all ${
+              publishFilter === 'all'
+                ? 'bg-white dark:bg-[#232833] text-slate-900 dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            الكل ({products.length.toLocaleString('ar-EG')})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPublishFilter('pending')}
+            className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all ${
+              publishFilter === 'pending'
+                ? 'bg-[#FF4D00] text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            لم يُنشر ({pendingCount.toLocaleString('ar-EG')})
+          </button>
+          <button
+            type="button"
+            onClick={() => setPublishFilter('published')}
+            className={`flex-1 py-2 px-3 rounded-xl text-xs font-extrabold transition-all ${
+              publishFilter === 'published'
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50/70 dark:hover:bg-emerald-950/30'
+            }`}
+          >
+            تم النشر ({publishedCount.toLocaleString('ar-EG')})
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderProductGrid = () => {
+    if (loading) {
+      return (
+        <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
+          <Loader2 className="w-8 h-8 animate-spin text-[#FF4D00]" />
+          <span className="text-sm font-bold">جاري تحميل منتجاتك...</span>
+        </div>
+      );
+    }
+
+    if (filteredProducts.length === 0) {
+      return (
+        <div className="bento-card rounded-[24px] border-dashed py-14 px-4 text-center space-y-3">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 dark:bg-orange-950/50 text-[#FF4D00] flex items-center justify-center">
+            <Package className="w-7 h-7" />
+          </div>
+          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+            {products.length === 0 ? 'لا توجد منتجات بعد' : 'لا توجد منتجات مطابقة'}
+          </h3>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            {products.length === 0
+              ? 'اضغط «+» لإضافة أول منتج وتجهيز صوره ونصوص إنستجرام وفيسبوك.'
+              : 'جرّب تغيير الفلتر أو مسح كلمة البحث لعرض منتجاتك.'}
+          </p>
+          {products.length === 0 && (
+            <button
+              type="button"
+              onClick={() => setEditingProduct(null)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-l from-[#FF5500] to-[#F43F00] text-white text-sm font-extrabold shadow-md"
+            >
+              <Plus className="w-4 h-4" />
+              إضافة أول منتج
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {filteredProducts.map((product) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            onOpen={(p) => setActiveProductId(p.id)}
+            onEdit={(p) => setEditingProduct(p)}
+            onDelete={(p) => setDeletingProduct(p)}
+            onTogglePublished={handleToggleProductPublished}
+          />
+        ))}
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-slate-900">
-      {/* Frosted Minimal Header */}
-      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-slate-200/75">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between gap-2.5">
-          {/* Personal Brand */}
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
-              <Package className="w-4 h-4 sm:w-5 sm:h-5" />
+    <div className="min-h-screen flex flex-col bg-[#F3F4F6] dark:bg-[#0e1015] text-slate-900 dark:text-slate-100 pb-24 md:pb-8">
+      {/* Desktop Top Navigation Bar */}
+      <header className="hidden md:block sticky top-0 z-30 bg-white/90 dark:bg-[#171a21]/90 backdrop-blur-xl border-b border-black/5 dark:border-white/10">
+        <div className="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
+          {/* Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF5A00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_6px_16px_-4px_rgba(255,77,0,0.45)] shrink-0">
+              <Package className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-lg font-extrabold text-slate-900 leading-tight truncate">
+              <h1 className="text-base font-black text-slate-900 dark:text-white leading-tight truncate">
                 {cloudSettings.workspaceName}
               </h1>
-              <p className="hidden sm:block text-xs text-slate-500">
-                مساحتك الشخصية لتجهيز صور ومحتوى منتجاتك والنشر بضغطة واحدة
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                مساحتك الشخصية لإنستجرام وفيسبوك
               </p>
             </div>
           </div>
 
-          {/* Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Center Pill Tabs */}
+          <nav className="inline-flex items-center gap-1 p-1 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d]">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                    isActive
+                      ? 'bg-white dark:bg-[#171a21] text-[#FF4D00] shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
-              title="الإعدادات والمزامنة والنسخ الاحتياطي"
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-2xl border text-xs font-bold transition-colors ${
-                cloudMode
-                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
+              onClick={() => handleChangeTheme(theme === 'dark' ? 'light' : 'dark')}
+              title={theme === 'dark' ? 'التبديل للوضع الفاتح' : 'التبديل للوضع الليلي'}
+              className="p-2.5 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition-colors"
             >
-              {cloudMode ? <Cloud className="w-4 h-4 text-emerald-600" /> : <HardDrive className="w-4 h-4 text-slate-500" />}
-              <span className="hidden sm:inline">{cloudMode ? 'متزامن' : 'محلي'}</span>
-              <Settings className="w-3.5 h-3.5 opacity-70" />
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {userEmail && (
-              <button
-                type="button"
-                onClick={() => void handleSignOut()}
-                title={`تسجيل الخروج (${userEmail})`}
-                className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-2xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold"
-              >
-                <LogOut className="w-4 h-4" />
-                <span className="hidden sm:inline">خروج</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              title={cloudMode ? 'متزامن مع Supabase' : 'تخزين محلي'}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border transition-colors ${
+                cloudMode
+                  ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-[#F3F4F6] dark:bg-[#21252d] border-transparent text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {cloudMode ? <Cloud className="w-3.5 h-3.5" /> : <HardDrive className="w-3.5 h-3.5" />}
+              <span>{cloudMode ? 'متزامن' : 'محلي'}</span>
+            </button>
 
             <button
               type="button"
               onClick={() => setEditingProduct(null)}
-              className="hidden sm:inline-flex md:hidden items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-gradient-to-l from-[#FF5500] to-[#F43F00] hover:from-[#EB4E00] hover:to-[#DC3800] text-white text-xs font-extrabold shadow-[0_6px_16px_-4px_rgba(255,77,0,0.45)] transition-all"
             >
               <Plus className="w-4 h-4" />
-              <span>إضافة منتج</span>
+              <span>منتج جديد</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 pb-24 sm:py-6 space-y-4 sm:space-y-5">
-        {/* Top Bento Command Row */}
-        <section className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4">
-          {/* Bento Tile 1: Status & Progress Overview */}
-          <div className="md:col-span-5 bento-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm font-extrabold text-slate-800">
-                ملخص النشر
-              </span>
-              <span
-                dir="ltr"
-                className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700 tabular-nums"
-              >
-                {progressPercent}% مكتمل
-              </span>
+      {/* TAB 1: HOME (Orange Curved Hero + Pull-up Bento Sheet inspired by Screenshots 1, 3, 4) */}
+      {activeTab === 'home' && (
+        <div className="flex-1 flex flex-col">
+          {/* Signature Orange Gradient Hero */}
+          <section className="relative bg-gradient-to-b from-[#FF5500] via-[#FA4505] to-[#ED3900] text-white pt-4 sm:pt-7 pb-12 sm:pb-14 overflow-hidden">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-5 relative z-10">
+              {/* Mobile Header inside Orange Hero */}
+              <div className="flex md:hidden items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shrink-0">
+                    <Package className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-sm font-black truncate">{cloudSettings.workspaceName}</h1>
+                    <p className="text-[10px] text-white/80 font-semibold">مساحتك الشخصية</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeTheme(theme === 'dark' ? 'light' : 'dark')}
+                    aria-label="تبديل المظهر"
+                    className="p-2 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white transition-colors"
+                  >
+                    {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('settings')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-[11px] font-bold"
+                  >
+                    {cloudMode ? <Cloud className="w-3.5 h-3.5" /> : <HardDrive className="w-3.5 h-3.5" />}
+                    <span>{cloudMode ? 'متزامن' : 'محلي'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Hero Filter Pills (Modeled after Screenshot 3 top pills) */}
+              <div className="flex items-center justify-center gap-2 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setPublishFilter('all')}
+                  className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all shrink-0 ${
+                    publishFilter === 'all'
+                      ? 'bg-white/25 ring-1 ring-white text-white shadow-xs'
+                      : 'text-white/80 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  الكل ({products.length.toLocaleString('ar-EG')})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPublishFilter('pending')}
+                  className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all shrink-0 ${
+                    publishFilter === 'pending'
+                      ? 'bg-white/25 ring-1 ring-white text-white shadow-xs'
+                      : 'text-white/80 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  بانتظار النشر ({pendingCount.toLocaleString('ar-EG')})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPublishFilter('published')}
+                  className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-all shrink-0 ${
+                    publishFilter === 'published'
+                      ? 'bg-white/25 ring-1 ring-white text-white shadow-xs'
+                      : 'text-white/80 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  تم النشر ({publishedCount.toLocaleString('ar-EG')})
+                </button>
+              </div>
+
+              {/* Big Hero Metric */}
+              <div className="text-center space-y-1 pb-2">
+                <div className="text-xs font-bold text-white/85">
+                  {publishFilter === 'published'
+                    ? 'المنتجات المنشورة بنجاح'
+                    : publishFilter === 'pending'
+                      ? 'المنتجات المتبقية للنشر'
+                      : 'إنجاز النشر الكلي'}
+                </div>
+                <div className="text-4xl sm:text-5xl font-black tracking-tight tabular-nums flex items-baseline justify-center gap-2">
+                  <span>
+                    {publishFilter === 'published'
+                      ? publishedCount.toLocaleString('ar-EG')
+                      : publishFilter === 'pending'
+                        ? pendingCount.toLocaleString('ar-EG')
+                        : `${publishedCount.toLocaleString('ar-EG')} / ${products.length.toLocaleString('ar-EG')}`}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-white/80">منتج</span>
+                </div>
+                <div className="text-xs font-semibold text-white/80 tabular-nums">
+                  نسبة الإنجاز: {progressPercent}% — جاهز للنسخ والنشر على إنستجرام وفيسبوك
+                </div>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPublishFilter(publishFilter === 'pending' ? 'all' : 'pending')}
-                className={`p-3 rounded-2xl border text-right transition-all ${
-                  publishFilter === 'pending'
-                    ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
-                    : 'bg-slate-50/80 border-slate-200/80 hover:border-slate-300 text-slate-900'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className={`text-[11px] font-bold ${publishFilter === 'pending' ? 'text-slate-300' : 'text-slate-500'}`}>
-                    بانتظار النشر
-                  </span>
-                  <Clock className={`w-3.5 h-3.5 ${publishFilter === 'pending' ? 'text-amber-300' : 'text-amber-500'}`} />
-                </div>
-                <div className="text-xl sm:text-2xl font-extrabold tabular-nums leading-none">
-                  {pendingCount.toLocaleString('ar-EG')}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPublishFilter(publishFilter === 'published' ? 'all' : 'published')}
-                className={`p-3 rounded-2xl border text-right transition-all ${
-                  publishFilter === 'published'
-                    ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
-                    : 'bg-emerald-50/60 border-emerald-200/80 hover:border-emerald-300 text-emerald-950'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className={`text-[11px] font-bold ${publishFilter === 'published' ? 'text-emerald-100' : 'text-emerald-700'}`}>
-                    تم النشر
-                  </span>
-                  <CheckCircle2 className={`w-3.5 h-3.5 ${publishFilter === 'published' ? 'text-white' : 'text-emerald-600'}`} />
-                </div>
-                <div className="text-xl sm:text-2xl font-extrabold tabular-nums leading-none">
-                  {publishedCount.toLocaleString('ar-EG')}
-                </div>
-              </button>
-            </div>
-
-            <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${progressPercent}%` }}
+            {/* Subtle Glowing Decorative Wave Curve (just like Screenshot 3/4) */}
+            <svg
+              viewBox="0 0 1200 120"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+              className="absolute bottom-0 inset-x-0 w-full h-16 pointer-events-none opacity-30"
+            >
+              <path
+                d="M0,78 C240,65 420,45 680,42 C880,40 1040,26 1200,18 L1200,120 L0,120 Z"
+                fill="rgba(255,255,255,0.22)"
               />
+              <path
+                d="M0,78 C240,65 420,45 680,42 C880,40 1040,26 1200,18"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="3"
+              />
+            </svg>
+          </section>
+
+          {/* Pull-Up Rounded Bento Sheet */}
+          <div className="relative z-10 -mt-6 rounded-t-[28px] bg-[#F3F4F6] dark:bg-[#0e1015] flex-1">
+            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-3 pb-6 space-y-4">
+              {/* Signature Sheet Handle Pill */}
+              <div className="w-10 h-1 rounded-full bg-slate-300/90 dark:bg-slate-700 mx-auto" />
+
+              {/* 2-Column Side-by-Side Bento Summary Cards + Social Pages Strip */}
+              <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Stat Card 1: Pending */}
+                <button
+                  type="button"
+                  onClick={() => setPublishFilter(publishFilter === 'pending' ? 'all' : 'pending')}
+                  className={`bento-card rounded-[22px] p-3.5 sm:p-4 text-right transition-all flex flex-col justify-between gap-2 ${
+                    publishFilter === 'pending' ? 'ring-2 ring-[#FF4D00]' : 'hover:border-slate-300/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                      بانتظار النشر
+                    </span>
+                    <span className="w-8 h-8 rounded-full bg-orange-50 dark:bg-orange-950/60 text-[#FF4D00] flex items-center justify-center shrink-0">
+                      <Clock className="w-4 h-4" />
+                    </span>
+                  </div>
+                  <div className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
+                    {pendingCount.toLocaleString('ar-EG')}
+                  </div>
+                </button>
+
+                {/* Stat Card 2: Published */}
+                <button
+                  type="button"
+                  onClick={() => setPublishFilter(publishFilter === 'published' ? 'all' : 'published')}
+                  className={`bento-card rounded-[22px] p-3.5 sm:p-4 text-right transition-all flex flex-col justify-between gap-2 ${
+                    publishFilter === 'published' ? 'ring-2 ring-emerald-500' : 'hover:border-slate-300/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                      تم النشر
+                    </span>
+                    <span className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">
+                      {publishedCount.toLocaleString('ar-EG')}
+                    </span>
+                    <span dir="ltr" className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {progressPercent}%
+                    </span>
+                  </div>
+                </button>
+
+                {/* Direct Quick Launch Cards: Instagram & Facebook */}
+                {PLATFORMS.map((platform) => {
+                  const rawLink = cloudSettings.platformLinks[platform.key]?.trim() || '';
+                  const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
+
+                  if (pageUrl) {
+                    return (
+                      <a
+                        key={platform.key}
+                        href={pageUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bento-card rounded-[22px] p-3.5 sm:p-4 flex flex-col justify-between gap-2 hover:shadow-md transition-all"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                            صفحة {platform.label}
+                          </span>
+                          <span className={`w-8 h-8 rounded-full ${platform.iconBgClass} flex items-center justify-center shrink-0`}>
+                            <PlatformIcon platform={platform.key} className="w-4 h-4" />
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[#FF4D00]">
+                          <span className="truncate">فتح الصفحة الآن</span>
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        </div>
+                      </a>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={platform.key}
+                      type="button"
+                      onClick={() => setLinksOpen(true)}
+                      className="bento-card rounded-[22px] p-3.5 sm:p-4 flex flex-col justify-between gap-2 text-right hover:border-[#FF4D00]/40 transition-all"
+                    >
+                      <div className="flex items-center justify-between gap-2 w-full">
+                        <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                          {platform.label}
+                        </span>
+                        <span className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+                          <PlatformIcon platform={platform.key} className="w-4 h-4" />
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
+                        + أضف رابط صفحتك
+                      </div>
+                    </button>
+                  );
+                })}
+              </section>
+
+              {/* Search Bar */}
+              {renderSearchAndFilterBar(false)}
+
+              {error && (
+                <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-sm font-semibold">
+                  {error}
+                </div>
+              )}
+
+              {/* Product Grid */}
+              {renderProductGrid()}
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Bento Tile 2: Direct Quick-Launch Social Pages */}
-          <div className="md:col-span-4 bento-card rounded-3xl p-4 sm:p-5 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs sm:text-sm font-extrabold text-slate-800">
-                صفحاتك للنشر السريع
-              </span>
+      {/* TAB 2: PRODUCTS (Modeled after Screenshot 9 "العمليات") */}
+      {activeTab === 'products' && (
+        <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-5 pb-6 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white">المنتجات</h2>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setLinksOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition-colors"
+                className="p-2.5 rounded-full bg-white dark:bg-[#171a21] border border-black/5 dark:border-white/10 text-slate-700 dark:text-slate-200 shadow-xs"
+                title="روابط الصفحات"
               >
-                <Link2 className="w-3 h-3" />
-                <span>تعديل الروابط</span>
+                <Link2 className="w-4 h-4" />
               </button>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
-              {PLATFORMS.map((platform) => {
-                const rawLink = cloudSettings.platformLinks[platform.key]?.trim() || '';
-                const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
-
-                if (pageUrl) {
-                  return (
-                    <a
-                      key={platform.key}
-                      href={pageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`p-2.5 rounded-2xl border ${platform.borderAccent} ${platform.softSurfaceClass} hover:shadow-xs transition-all flex items-center justify-between gap-2 min-w-0`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-8 h-8 rounded-xl ${platform.iconBgClass} flex items-center justify-center shrink-0 shadow-2xs`}>
-                          <PlatformIcon platform={platform.key} className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-slate-900 truncate">
-                            فتح {platform.label}
-                          </div>
-                          <div dir="ltr" className="text-[10px] text-slate-500 font-mono truncate">
-                            {rawLink.replace(/^https?:\/\//i, '')}
-                          </div>
-                        </div>
-                      </div>
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    </a>
-                  );
-                }
-
-                return (
-                  <button
-                    key={platform.key}
-                    type="button"
-                    onClick={() => setLinksOpen(true)}
-                    className="p-2.5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/80 transition-colors flex items-center justify-between gap-2 text-right min-w-0"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-8 h-8 rounded-xl bg-slate-200/80 text-slate-500 flex items-center justify-center shrink-0">
-                        <PlatformIcon platform={platform.key} className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-slate-700 truncate">
-                          {platform.label}
-                        </div>
-                        <div className="text-[10px] text-slate-400 truncate">
-                          اضغط لإضافة الرابط
-                        </div>
-                      </div>
-                    </div>
-                    <Plus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Bento Tile 3: Primary Add Product CTA (Desktop / Tablet) */}
-          <button
-            type="button"
-            onClick={() => setEditingProduct(null)}
-            className="hidden md:flex md:col-span-3 rounded-3xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white p-5 flex-col justify-between text-right shadow-sm hover:shadow-md transition-all group"
-          >
-            <div className="flex items-center justify-between w-full">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 group-hover:bg-white/20 flex items-center justify-center transition-colors">
-                <Plus className="w-6 h-6" />
-              </div>
-              <span className="text-[11px] font-bold text-slate-300 bg-white/10 px-2.5 py-1 rounded-full">
-                جديد
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              <div className="text-lg font-extrabold leading-tight">
-                إضافة منتج جديد
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                ارفع صور المنتج وجهّز نص إنستجرام وفيسبوك
-              </p>
-            </div>
-          </button>
-        </section>
-
-        {/* Bento Search & Filter Strip */}
-        <section className="bento-card rounded-3xl p-2.5 sm:p-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
-          {/* Segmented Filter Pills */}
-          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100/90 border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => setPublishFilter('all')}
-              className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-extrabold transition-all text-center ${
-                publishFilter === 'all'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              الكل ({products.length.toLocaleString('ar-EG')})
-            </button>
-            <button
-              type="button"
-              onClick={() => setPublishFilter('pending')}
-              className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-extrabold transition-all text-center ${
-                publishFilter === 'pending'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              لم يُنشر ({pendingCount.toLocaleString('ar-EG')})
-            </button>
-            <button
-              type="button"
-              onClick={() => setPublishFilter('published')}
-              className={`px-3 py-2 sm:py-1.5 rounded-xl text-xs font-extrabold transition-all text-center ${
-                publishFilter === 'published'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-emerald-700 hover:bg-emerald-50/80'
-              }`}
-            >
-              تم النشر ({publishedCount.toLocaleString('ar-EG')})
-            </button>
-          </div>
-
-          {/* Search Input */}
-          <div className="relative flex-1 sm:max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="ابحث باسم المنتج أو النص..."
-              className="w-full rounded-2xl border border-slate-200/90 bg-slate-50/70 focus:bg-white pr-10 pl-9 py-2.5 sm:py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="مسح البحث"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-200/70 hover:bg-slate-200 text-slate-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </section>
-
-        {error && (
-          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
-            {error}
-          </div>
-        )}
-
-        {/* Product Bento Grid */}
-        {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500">
-            <Loader2 className="w-8 h-8 animate-spin text-slate-800" />
-            <span className="text-sm font-bold">جاري تحميل منتجاتك...</span>
-          </div>
-        ) : filteredProducts.length === 0 ? (
-          <div className="bento-card rounded-3xl border-dashed py-16 px-4 text-center space-y-3">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
-              <Package className="w-7 h-7" />
-            </div>
-            <h3 className="text-base font-extrabold text-slate-900">
-              {products.length === 0 ? 'لا توجد منتجات بعد' : 'لا توجد منتجات مطابقة'}
-            </h3>
-            <p className="text-sm text-slate-500 max-w-md mx-auto">
-              {products.length === 0
-                ? 'اضغط «إضافة منتج جديد» لرفع الصور وكتابة محتوى إنستجرام وفيسبوك.'
-                : 'جرّب تغيير الفلتر أو مسح كلمة البحث لعرض منتجاتك.'}
-            </p>
-            {products.length === 0 && (
               <button
                 type="button"
                 onClick={() => setEditingProduct(null)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold"
+                className="p-2.5 rounded-full bg-[#181A1F] dark:bg-white text-white dark:text-slate-900 shadow-xs"
+                title="إضافة منتج جديد"
               >
                 <Plus className="w-4 h-4" />
-                إضافة أول منتج
+              </button>
+            </div>
+          </div>
+
+          {renderSearchAndFilterBar(true)}
+
+          {error && (
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-sm font-semibold">
+              {error}
+            </div>
+          )}
+
+          {renderProductGrid()}
+        </main>
+      )}
+
+      {/* TAB 3: PAGES (Dedicated Instagram & Facebook Links Hub) */}
+      {activeTab === 'pages' && (
+        <main className="flex-1 max-w-4xl w-full mx-auto px-3.5 sm:px-6 pt-5 pb-6">
+          <PagesView
+            key={`${cloudSettings.platformLinks.instagram}::${cloudSettings.platformLinks.facebook}`}
+            links={cloudSettings.platformLinks}
+            onSave={handleSavePlatformLinks}
+          />
+        </main>
+      )}
+
+      {/* TAB 4: SETTINGS (Modeled after Screenshots 14, 15, 16) */}
+      {activeTab === 'settings' && (
+        <main className="flex-1 max-w-3xl w-full mx-auto px-3.5 sm:px-6 pt-5 pb-6 space-y-4">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white">الإعدادات</h2>
+            {userEmail && (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-extrabold"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>تسجيل الخروج</span>
               </button>
             )}
           </div>
-        ) : (
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-            {filteredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                onOpen={(p) => setActiveProductId(p.id)}
-                onEdit={(p) => setEditingProduct(p)}
-                onDelete={(p) => setDeletingProduct(p)}
-                onTogglePublished={handleToggleProductPublished}
-              />
-            ))}
-          </section>
-        )}
-      </main>
 
-      {/* Footer */}
-      <footer className="hidden sm:block border-t border-slate-200/75 bg-white/70 py-4 px-4 text-center text-xs text-slate-500">
-        {cloudSettings.workspaceName} — مساحتك الشخصية لإدارة ونشر منتجاتك على إنستجرام وفيسبوك
-      </footer>
+          <SettingsContent
+            settings={cloudSettings}
+            productCount={products.length}
+            theme={theme}
+            onChangeTheme={handleChangeTheme}
+            onSaveSettings={handleSaveSettings}
+            onExportJson={() => exportProductsJson(products)}
+            onImportJson={(txt) => setProducts(importLocalProductsJson(txt))}
+            onResetDemo={() => setProducts(resetLocalDemoProducts())}
+          />
+        </main>
+      )}
 
-      {/* Mobile Floating Action Pill (Thumb-friendly centered CTA) */}
-      <div className="sm:hidden fixed bottom-4 inset-x-4 z-30 flex justify-center pointer-events-none">
-        <button
-          type="button"
-          onClick={() => setEditingProduct(null)}
-          className="pointer-events-auto inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-slate-900/95 backdrop-blur-md hover:bg-slate-800 active:scale-95 text-white text-sm font-extrabold shadow-[0_10px_28px_rgba(15,23,42,0.3)] transition-all"
-        >
-          <Plus className="w-5 h-5" />
-          <span>إضافة منتج جديد</span>
-        </button>
-      </div>
+      {/* Mobile Floating Circular Orange "+" Button (Exact position & feel from Screenshots 1, 3, 9) */}
+      <button
+        type="button"
+        onClick={() => setEditingProduct(null)}
+        aria-label="إضافة منتج جديد"
+        className="md:hidden fixed left-4 bottom-20 z-30 w-14 h-14 rounded-full bg-gradient-to-br from-[#FF5A00] to-[#EE3B00] hover:from-[#EB4E00] hover:to-[#DC3800] active:scale-95 text-white flex items-center justify-center shadow-[0_10px_25px_rgba(255,77,0,0.45)] transition-transform"
+      >
+        <Plus className="w-7 h-7 stroke-[2.5]" />
+      </button>
+
+      {/* Mobile Bottom Navigation Bar (Modeled after Screenshots 1, 9, 10, 11) */}
+      <nav
+        aria-label="التنقل الرئيسي"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#171a21]/95 backdrop-blur-xl border-t border-black/5 dark:border-white/10 safe-bottom"
+      >
+        <div className="grid grid-cols-4 px-2 py-1.5">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveTab(item.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-2xl transition-colors ${
+                  isActive
+                    ? 'text-[#FF4D00]'
+                    : 'text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5]' : 'stroke-[1.9]'}`} />
+                <span className={`text-[11px] ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Product Detail Modal */}
       {activeProduct && (
@@ -669,11 +898,13 @@ export function App() {
         />
       )}
 
-      {/* Settings Modal */}
+      {/* Settings Modal (used when triggered outside Settings tab, e.g. AuthGate) */}
       {settingsOpen && (
         <SettingsModal
           settings={cloudSettings}
           productCount={products.length}
+          theme={theme}
+          onChangeTheme={handleChangeTheme}
           onClose={() => setSettingsOpen(false)}
           onSaveSettings={handleSaveSettings}
           onExportJson={() => exportProductsJson(products)}
@@ -688,24 +919,27 @@ export function App() {
           role="dialog"
           aria-modal="true"
           aria-label="تأكيد حذف المنتج"
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="bento-card w-full max-w-md rounded-3xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center shrink-0">
+          <div className="bento-card w-full max-w-md rounded-[28px] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/60 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
-              <h3 className="font-extrabold text-slate-900 text-base">تأكيد حذف المنتج</h3>
+              <h3 className="font-extrabold text-slate-900 dark:text-white text-base">
+                تأكيد حذف المنتج
+              </h3>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              هل أنت متأكد من حذف المنتج <strong className="text-slate-900">«{deletingProduct.name}»</strong>؟ لا يمكن التراجع عن هذه الخطوة.
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              هل أنت متأكد من حذف المنتج{' '}
+              <strong className="text-slate-900 dark:text-white">«{deletingProduct.name}»</strong>؟ لا يمكن التراجع عن هذه الخطوة.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={deleteLoading}
                 onClick={() => setDeletingProduct(null)}
-                className="px-4 py-2.5 rounded-2xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100"
+                className="px-4 py-2.5 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] text-slate-700 dark:text-slate-200 text-sm font-bold hover:bg-slate-200 dark:hover:bg-slate-700"
               >
                 إلغاء
               </button>
