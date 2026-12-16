@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import type { ProductImage } from '../types';
 
 /**
@@ -97,6 +96,7 @@ export async function downloadAllImagesAsZip(
 ): Promise<void> {
   if (images.length === 0) return;
 
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const folderName = sanitizeFileName(productName) || 'product-images';
   const folder = zip.folder(folderName);

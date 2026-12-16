@@ -53,12 +53,16 @@ export function SettingsContent({
     setSaving(true);
     setMessage(null);
     try {
+      const nextUrl = supabaseUrl.trim();
+      const nextKey = supabaseAnonKey.trim();
+      const hasCloud = Boolean(nextUrl && nextKey);
       await onSaveSettings({
         ...settings,
         workspaceName: workspaceName.trim() || 'Kazameza | Social',
-        supabaseUrl: supabaseUrl.trim(),
-        supabaseAnonKey: supabaseAnonKey.trim(),
-        requireAuth,
+        supabaseUrl: nextUrl,
+        supabaseAnonKey: nextKey,
+        requireAuth: hasCloud ? requireAuth : false,
+        cloudDisconnected: !hasCloud,
       });
       setMessage({ type: 'ok', text: 'تم حفظ الإعدادات وتحديث الاتصال بنجاح.' });
     } catch (err) {
@@ -84,6 +88,7 @@ export function SettingsContent({
         supabaseUrl: '',
         supabaseAnonKey: '',
         requireAuth: false,
+        cloudDisconnected: true,
       });
       setMessage({ type: 'ok', text: 'تم التبديل إلى الوضع المحلي (التخزين في المتصفح).' });
     } finally {

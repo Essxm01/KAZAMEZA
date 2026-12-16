@@ -86,12 +86,14 @@ export function loadCloudSettings(): CloudSettings {
       const savedName = parsed.workspaceName?.trim();
       const workspaceName =
         savedName && !LEGACY_WORKSPACE_NAMES.has(savedName) ? savedName : env.workspaceName;
+      const disconnected = Boolean(parsed.cloudDisconnected);
       return {
-        supabaseUrl: parsed.supabaseUrl?.trim() || env.url,
-        supabaseAnonKey: parsed.supabaseAnonKey?.trim() || env.anonKey,
-        requireAuth: parsed.requireAuth ?? env.requireAuth,
+        supabaseUrl: disconnected ? '' : parsed.supabaseUrl?.trim() || env.url,
+        supabaseAnonKey: disconnected ? '' : parsed.supabaseAnonKey?.trim() || env.anonKey,
+        requireAuth: disconnected ? false : (parsed.requireAuth ?? env.requireAuth),
         workspaceName,
         platformLinks: pickPlatformLinks(parsed.platformLinks, env.platformLinks),
+        cloudDisconnected: disconnected,
       };
     }
   } catch {
@@ -425,6 +427,24 @@ export async function updateProductPublished(
   return mapRowToProduct(data as SupabaseProductRow);
 }
 
+export async function deleteStorageImages(
+  paths: string[],
+  settings: CloudSettings,
+): Promise<void> {
+  const uniquePaths = Array.from(new Set(paths.map((p) => p.trim()).filter(Boolean)));
+  if (uniquePaths.length === 0) return;
+  const client = getSupabaseClient(settings);
+  if (!client) return;
+  try {
+    const { error } = await client.storage.from(STORAGE_BUCKET).remove(uniquePaths);
+    if (error) {
+      console.warn('Could not remove unused storage images:', error.message);
+    }
+  } catch (err) {
+    console.warn('Could not remove unused storage images:', err);
+  }
+}
+
 export async function deleteProduct(product: Product, settings: CloudSettings): Promise<void> {
   const client = getSupabaseClient(settings);
 
@@ -436,7 +456,7 @@ export async function deleteProduct(product: Product, settings: CloudSettings): 
 
   const paths = product.images.map((img) => img.path).filter((p): p is string => Boolean(p));
   if (paths.length > 0) {
-    await client.storage.from(STORAGE_BUCKET).remove(paths);
+    await deleteStorageImages(paths, settings);
   }
 
   const { error } = await client.from('products').delete().eq('id', product.id);

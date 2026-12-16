@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { useEffect } from 'react';
 import { SettingsContent, type SettingsContentProps } from './SettingsContent';
 
 type SettingsModalProps = Omit<SettingsContentProps, 'onClose'> & {
@@ -6,6 +7,16 @@ type SettingsModalProps = Omit<SettingsContentProps, 'onClose'> & {
 };
 
 export function SettingsModal(props: SettingsModalProps) {
+  const { onClose } = props;
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onClose]);
+
   return (
     <div
       role="dialog"

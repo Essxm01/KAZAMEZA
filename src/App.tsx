@@ -136,9 +136,11 @@ export function App() {
         if (cancelled) return;
         setProducts(list);
         if (remoteLinks) {
-          const merged = { ...cloudSettings, platformLinks: remoteLinks };
-          saveCloudSettings(merged);
-          setCloudSettings((prev) => ({ ...prev, platformLinks: remoteLinks }));
+          setCloudSettings((prev) => {
+            const merged = { ...prev, platformLinks: remoteLinks };
+            saveCloudSettings(merged);
+            return merged;
+          });
         }
       } catch (err) {
         if (cancelled) return;
@@ -161,6 +163,17 @@ export function App() {
   useEffect(() => {
     document.title = cloudSettings.workspaceName;
   }, [cloudSettings.workspaceName]);
+
+  useEffect(() => {
+    if (!deletingProduct) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !deleteLoading) {
+        setDeletingProduct(null);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [deletingProduct, deleteLoading]);
 
   const activeProduct = useMemo(
     () => products.find((p) => p.id === activeProductId) ?? null,
@@ -231,9 +244,15 @@ export function App() {
   };
 
   const handleSaveSettings = async (next: CloudSettings) => {
+    const connectionChanged =
+      next.supabaseUrl !== cloudSettings.supabaseUrl ||
+      next.supabaseAnonKey !== cloudSettings.supabaseAnonKey ||
+      next.requireAuth !== cloudSettings.requireAuth;
     saveCloudSettings(next);
-    setLoading(true);
     setError(null);
+    if (connectionChanged) {
+      setLoading(true);
+    }
     setCloudSettings(next);
   };
 
@@ -619,6 +638,11 @@ export function App() {
           aria-modal="true"
           aria-label="تأكيد حذف المنتج"
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleteLoading) {
+              setDeletingProduct(null);
+            }
+          }}
         >
           <div className="bento-card w-full max-w-md rounded-[28px] p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-rose-600">

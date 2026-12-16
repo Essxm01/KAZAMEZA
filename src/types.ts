@@ -36,4 +36,5 @@ export interface CloudSettings {
   requireAuth: boolean;
   workspaceName: string;
   platformLinks: PlatformLinks;
+  cloudDisconnected?: boolean;
 }

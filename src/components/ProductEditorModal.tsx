@@ -9,9 +9,9 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_CONTENT, PLATFORMS } from '../constants/platforms';
-import { normalizeUrl, uploadProductImageFile } from '../services/storage';
+import { deleteStorageImages, normalizeUrl, uploadProductImageFile } from '../services/storage';
 import type {
   CloudSettings,
   PlatformKey,
@@ -47,14 +47,24 @@ export function ProductEditorModal({
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sessionUploadedPathsRef = useRef<Set<string>>(new Set());
+
+  const handleCloseWithoutSaving = useCallback(() => {
+    if (sessionUploadedPathsRef.current.size > 0) {
+      const unsavedPaths = Array.from(sessionUploadedPathsRef.current);
+      sessionUploadedPathsRef.current.clear();
+      void deleteStorageImages(unsavedPaths, cloudSettings);
+    }
+    onClose();
+  }, [cloudSettings, onClose]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
+      if (e.key === 'Escape' && !saving && !uploadingImages) handleCloseWithoutSaving();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, saving]);
+  }, [handleCloseWithoutSaving, saving, uploadingImages]);
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -70,6 +80,9 @@ export function ProductEditorModal({
       const uploaded: ProductImage[] = [];
       for (const file of files) {
         const img = await uploadProductImageFile(file, cloudSettings);
+        if (img.path) {
+          sessionUploadedPathsRef.current.add(img.path);
+        }
         uploaded.push(img);
       }
       setImages((prev) => [...prev, ...uploaded]);
@@ -91,7 +104,12 @@ export function ProductEditorModal({
   };
 
   const removeImage = (id: string) => {
+    const target = images.find((img) => img.id === id);
     setImages((prev) => prev.filter((img) => img.id !== id));
+    if (target?.path && sessionUploadedPathsRef.current.has(target.path)) {
+      sessionUploadedPathsRef.current.delete(target.path);
+      void deleteStorageImages([target.path], cloudSettings);
+    }
   };
 
   const fillEmptyPlatformsFrom = (sourceKey: PlatformKey) => {
@@ -128,6 +146,20 @@ export function ProductEditorModal({
         },
         initialProduct?.id,
       );
+
+      // Saved successfully: newly uploaded images are now committed,
+      // and any previously saved images removed during editing can be deleted from storage.
+      sessionUploadedPathsRef.current.clear();
+      if (initialProduct?.images?.length) {
+        const keptPaths = new Set(images.map((img) => img.path).filter((p): p is string => Boolean(p)));
+        const removedInitialPaths = initialProduct.images
+          .map((img) => img.path)
+          .filter((p): p is string => typeof p === 'string' && p.length > 0 && !keptPaths.has(p));
+        if (removedInitialPaths.length > 0) {
+          void deleteStorageImages(removedInitialPaths, cloudSettings);
+        }
+      }
+
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حفظ المنتج.');
@@ -219,7 +251,7 @@ export function ProductEditorModal({
       aria-label={initialProduct ? `تعديل ${initialProduct.name}` : 'إضافة منتج جديد'}
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+        if (e.target === e.currentTarget && !saving && !uploadingImages) handleCloseWithoutSaving();
       }}
     >
       <form
@@ -231,8 +263,8 @@ export function ProductEditorModal({
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
-              disabled={saving}
-              onClick={onClose}
+              disabled={saving || uploadingImages}
+              onClick={handleCloseWithoutSaving}
               aria-label="رجوع"
               className="sm:hidden p-2 -mr-1 rounded-2xl bg-[#F3F4F6] text-slate-800 shrink-0"
             >
@@ -245,8 +277,8 @@ export function ProductEditorModal({
 
           <button
             type="button"
-            disabled={saving}
-            onClick={onClose}
+            disabled={saving || uploadingImages}
+            onClick={handleCloseWithoutSaving}
             aria-label="إغلاق"
             className="hidden sm:inline-flex p-2 rounded-2xl bg-[#F3F4F6] hover:bg-slate-200 text-slate-700 transition-colors"
           >
@@ -447,8 +479,8 @@ export function ProductEditorModal({
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200/70 bg-white/95 backdrop-blur-md flex items-center justify-end gap-2.5 sticky bottom-0 z-10">
           <button
             type="button"
-            disabled={saving}
-            onClick={onClose}
+            disabled={saving || uploadingImages}
+            onClick={handleCloseWithoutSaving}
             className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 rounded-2xl bg-[#F3F4F6] hover:bg-slate-200 text-slate-700 text-sm font-bold transition-colors"
           >
             إلغاء

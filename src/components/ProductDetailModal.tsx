@@ -150,6 +150,15 @@ export function ProductDetailModal({
     }
   };
 
+  const handleDownloadSingle = async (img: (typeof images)[number]) => {
+    setFeedbackError(null);
+    try {
+      await downloadSingleImage(img, product.name);
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : 'تعذر تحميل الصورة.');
+    }
+  };
+
   const handleDownloadZip = async () => {
     if (images.length === 0) return;
     setZipLoading(true);
@@ -447,7 +456,7 @@ export function ProductDetailModal({
 
                     <button
                       type="button"
-                      onClick={() => downloadSingleImage(activeImage, product.name)}
+                      onClick={() => void handleDownloadSingle(activeImage)}
                       className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-2xl sm:rounded-xl bg-[#181A1F] hover:bg-slate-800 text-white text-xs font-extrabold transition-colors"
                     >
                       <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -520,7 +529,7 @@ export function ProductDetailModal({
                         </button>
                         <button
                           type="button"
-                          onClick={() => downloadSingleImage(img, product.name)}
+                          onClick={() => void handleDownloadSingle(img)}
                           title="تحميل هذه الصورة"
                           className="hidden lg:block absolute bottom-1.5 left-1.5 p-1.5 rounded-xl bg-black/75 hover:bg-black text-white opacity-0 group-hover:opacity-100 transition-opacity"
                         >
