@@ -30,20 +30,20 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="bg-white w-full max-w-md rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8 space-y-6">
+    <div className="min-h-screen bg-[#F4F6F9] flex items-center justify-center p-4">
+      <div className="bento-card w-full max-w-md rounded-3xl p-6 sm:p-8 space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-slate-900 text-white flex items-center justify-center shadow-md">
             <Lock className="w-7 h-7" />
           </div>
           <h1 className="text-xl font-extrabold text-slate-900">{settings.workspaceName}</h1>
           <p className="text-sm text-slate-500">
-            مساحة خاصة بفريق العمل — سجل دخولك للوصول إلى صور ومحتوى المنتجات
+            مساحتك الشخصية — سجل دخولك للوصول إلى صور ومحتوى منتجاتك
           </p>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
             {error}
           </div>
         )}
@@ -57,8 +57,8 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
               dir="ltr"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="team@yourbrand.com"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              placeholder="name@example.com"
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3.5 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
           </div>
 
@@ -71,17 +71,17 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3.5 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+            className="w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-extrabold flex items-center justify-center gap-2 transition-colors"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>{loading ? 'جاري الدخول...' : 'دخول إلى مركز المنتجات'}</span>
+            <span>{loading ? 'جاري الدخول...' : 'دخول إلى مساحتي'}</span>
           </button>
         </form>
 

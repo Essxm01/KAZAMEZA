@@ -15,7 +15,7 @@ const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
 const CLOUD_SETTINGS_KEY = 'pch_cloud_settings_v1';
 const STORAGE_BUCKET = 'product-images';
 
-const DEFAULT_WORKSPACE_NAME = 'مركز تسليم المنتجات';
+const DEFAULT_WORKSPACE_NAME = 'استوديو المنتجات الشخصي';
 
 interface SupabaseProductRow {
   id: string;

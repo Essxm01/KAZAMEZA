@@ -5,6 +5,9 @@
   body {
     font-family: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     direction: rtl;
+    background-color: #f4f6f9;
+    color: #0f172a;
+    -webkit-tap-highlight-color: transparent;
   }
 
   button:not(:disabled),
@@ -15,6 +18,13 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Bento card surface utility */
+.bento-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.85);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 16px -4px rgba(15, 23, 42, 0.04);
 }
 
 /* Custom subtle scrollbars for platform text boxes */

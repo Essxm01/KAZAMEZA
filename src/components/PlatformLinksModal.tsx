@@ -41,27 +41,27 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="روابط الصفحات الثابتة للمنصات"
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-0 sm:p-3 overflow-y-auto"
+      aria-label="روابط صفحاتك الشخصية"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-0 sm:p-4 overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-white w-full h-full sm:h-auto sm:max-w-xl sm:rounded-3xl shadow-2xl border-0 sm:border sm:border-slate-200 overflow-hidden sm:my-auto flex flex-col"
+        className="bg-[#F4F6F9] w-full h-full sm:h-auto sm:max-w-xl sm:rounded-3xl shadow-2xl border-0 sm:border sm:border-slate-200/80 overflow-hidden sm:my-auto flex flex-col"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-slate-200/80 bg-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center">
               <Link2 className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                روابط الصفحات الثابتة للمنصات
+                روابط صفحاتك الثابتة
               </h2>
               <p className="text-xs text-slate-500">
-                تُضاف مرة واحدة هنا وتظهر تلقائياً في كل منتج للفتح السريع والنشر
+                أضف روابطك مرة واحدة للفتح السريع من الرئيسية ومن داخل كل منتج
               </p>
             </div>
           </div>
@@ -71,30 +71,30 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
             disabled={saving}
             onClick={onClose}
             aria-label="إغلاق"
-            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
+            className="p-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+        <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto flex-1">
           {PLATFORMS.map((platform) => {
             const val = draft[platform.key];
             const previewUrl = val.trim() ? normalizeUrl(val) : '';
             return (
               <div
                 key={platform.key}
-                className={`p-3.5 rounded-2xl border ${platform.borderAccent} bg-white space-y-2`}
+                className={`bento-card p-4 rounded-3xl border ${platform.borderAccent} space-y-2.5`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <span
-                      className={`w-7 h-7 rounded-lg flex items-center justify-center ${platform.badgeBg} ${platform.badgeText}`}
+                      className={`w-8 h-8 rounded-xl flex items-center justify-center shadow-2xs ${platform.iconBgClass}`}
                     >
                       <PlatformIcon platform={platform.key} className="w-4 h-4" />
                     </span>
-                    <span className="font-bold text-sm text-slate-900">
-                      رابط صفحة {platform.label}
+                    <span className="font-extrabold text-sm text-slate-900">
+                      رابط صفحتك على {platform.label}
                     </span>
                   </div>
                   {previewUrl && (
@@ -118,26 +118,26 @@ export function PlatformLinksModal({ links, onClose, onSave }: PlatformLinksModa
                     setDraft((prev) => ({ ...prev, [platform.key]: e.target.value }))
                   }
                   placeholder={platform.linkPlaceholder}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 sm:py-2 text-base sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white px-3.5 py-2.5 text-base sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-slate-900 transition-colors"
                 />
               </div>
             );
           })}
         </div>
 
-        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200 bg-white flex items-center justify-end gap-2 sticky bottom-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-t border-slate-200/80 bg-white flex items-center justify-end gap-2 sticky bottom-0">
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-bold hover:bg-slate-100"
+            className="flex-1 sm:flex-none px-4 py-2.5 sm:py-2 rounded-2xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-100"
           >
             إلغاء
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="flex-[2] sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold disabled:opacity-60"
+            className="flex-[2] sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-extrabold disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
             <span>{saving ? 'جاري الحفظ...' : 'حفظ الروابط'}</span>
