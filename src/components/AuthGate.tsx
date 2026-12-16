@@ -31,12 +31,12 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0e1015] flex flex-col justify-between p-6">
+    <div className="min-h-screen bg-white flex flex-col justify-between p-6">
       <div className="flex justify-end">
         <button
           type="button"
           onClick={onOpenSettings}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-100 text-slate-600 text-xs font-bold hover:bg-slate-200 transition-colors"
         >
           <Settings className="w-4 h-4" />
           <span>إعدادات الاتصال</span>
@@ -49,22 +49,22 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
             <BrandLogo className="w-11 h-11" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-2xl font-black text-slate-900 dark:text-white">أهلاً بعودتك</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <h1 className="text-2xl font-black text-slate-900">أهلاً بعودتك</h1>
+            <p className="text-sm text-slate-500">
               سجل دخولك للوصول إلى {settings.workspaceName}
             </p>
           </div>
         </div>
 
         {error && (
-          <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-700 dark:text-rose-300 text-xs font-bold text-center">
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+            <label className="block text-xs font-bold text-slate-600 mb-1.5">
               البريد الإلكتروني
             </label>
             <input
@@ -74,12 +74,12 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F5F6F8] dark:bg-[#171a21] px-4 py-3 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00] focus:bg-white dark:focus:bg-[#1c2029] transition-colors"
+              className="w-full rounded-2xl border border-slate-200 bg-[#F5F6F8] px-4 py-3 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] focus:bg-white transition-colors"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
+            <label className="block text-xs font-bold text-slate-600 mb-1.5">
               كلمة المرور
             </label>
             <input
@@ -89,7 +89,7 @@ export function AuthGate({ settings, onSuccess, onOpenSettings }: AuthGateProps)
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F5F6F8] dark:bg-[#171a21] px-4 py-3 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00] focus:bg-white dark:focus:bg-[#1c2029] transition-colors"
+              className="w-full rounded-2xl border border-slate-200 bg-[#F5F6F8] px-4 py-3 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] focus:bg-white transition-colors"
             />
           </div>
 

@@ -279,15 +279,15 @@ export function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F3F4F6] text-slate-900">
       {/* Compact Single Top Header (Light Mode Only) */}
-      <header className="sticky top-0 z-30 bg-white/92 backdrop-blur-xl border-b border-black/5">
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 flex items-center justify-between gap-2.5">
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-black/5">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2">
           {/* Kitchenware & Bridal Brand Logo */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#FF5E00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] shrink-0">
-              <BrandLogo className="w-6 h-6" />
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#FF5E00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] shrink-0">
+              <BrandLogo className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">
+              <h1 className="text-[13px] sm:text-base font-black text-slate-900 leading-tight truncate">
                 {cloudSettings.workspaceName}
               </h1>
               <p className="hidden sm:block text-[11px] text-slate-500">
@@ -302,15 +302,15 @@ export function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="الإعدادات والمزامنة والنسخ الاحتياطي"
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${
+              className={`inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold border transition-colors ${
                 cloudMode
                   ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
                   : 'bg-[#F3F4F6] border-transparent text-slate-700 hover:bg-slate-200/80'
               }`}
             >
-              {cloudMode ? <Cloud className="w-3.5 h-3.5" /> : <HardDrive className="w-3.5 h-3.5" />}
+              {cloudMode ? <Cloud className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <HardDrive className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
               <span className="hidden sm:inline">{cloudMode ? 'متزامن' : 'الإعدادات'}</span>
-              <Settings className="w-3.5 h-3.5 opacity-75" />
+              <Settings className="hidden sm:inline w-3.5 h-3.5 opacity-75" />
             </button>
 
             {userEmail && (
@@ -339,11 +339,11 @@ export function App() {
       </header>
 
       {/* Main Single-Page Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 py-4 space-y-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4">
         {/* Compact Bento Row: Search+Filter (Right) | Quick Pages (Middle) | Orange Summary (Left) */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch">
           {/* Tile 1 (Right in RTL): Search & 3 Filter Tabs */}
-          <div className="lg:col-span-5 bento-card rounded-[22px] p-3 flex flex-col justify-between gap-2">
+          <div className="lg:col-span-5 bento-card rounded-[20px] sm:rounded-[22px] p-2.5 sm:p-3 flex flex-col justify-between gap-2">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -403,7 +403,7 @@ export function App() {
           </div>
 
           {/* Tile 2 (Middle): Direct Quick Social Pages */}
-          <div className="lg:col-span-3 bento-card rounded-[22px] p-3 flex flex-col justify-between gap-2">
+          <div className="lg:col-span-3 bento-card rounded-[20px] sm:rounded-[22px] p-2.5 sm:p-3 flex flex-col justify-between gap-2">
             <div className="flex items-center justify-between px-1">
               <span className="text-[11px] font-extrabold text-slate-500">
                 صفحاتك السريعة
@@ -469,13 +469,13 @@ export function App() {
           </div>
 
           {/* Tile 3 (Left in RTL): Compact Orange Summary Card */}
-          <div className="lg:col-span-4 rounded-[22px] bg-gradient-to-l from-[#FF5500] to-[#ED3900] text-white p-3.5 shadow-[0_8px_22px_-8px_rgba(255,77,0,0.45)] flex flex-col justify-between gap-2.5">
+          <div className="lg:col-span-4 rounded-[20px] sm:rounded-[22px] bg-gradient-to-l from-[#FF5500] to-[#ED3900] text-white p-3 sm:p-3.5 shadow-[0_8px_22px_-8px_rgba(255,77,0,0.45)] flex flex-col justify-between gap-2.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setPublishFilter(publishFilter === 'pending' ? 'all' : 'pending')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors ${
                     publishFilter === 'pending'
                       ? 'bg-white text-[#FF4D00]'
                       : 'bg-white/15 hover:bg-white/25 text-white'
@@ -488,7 +488,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setPublishFilter(publishFilter === 'published' ? 'all' : 'published')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-extrabold transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors ${
                     publishFilter === 'published'
                       ? 'bg-white text-emerald-700'
                       : 'bg-white/15 hover:bg-white/25 text-white'

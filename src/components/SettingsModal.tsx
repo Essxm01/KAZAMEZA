@@ -16,16 +16,16 @@ export function SettingsModal(props: SettingsModalProps) {
         if (e.target === e.currentTarget) props.onClose();
       }}
     >
-      <div className="bg-[#F3F4F6] dark:bg-[#0e1015] w-full h-[94vh] sm:h-auto sm:max-w-2xl rounded-t-[28px] sm:rounded-[28px] shadow-2xl border-0 sm:border sm:border-black/5 dark:sm:border-white/10 overflow-hidden sm:my-auto sm:max-h-[92vh] flex flex-col">
-        <div className="px-5 py-4 border-b border-slate-200/70 dark:border-white/10 bg-white dark:bg-[#171a21] flex items-center justify-between">
-          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+      <div className="bg-[#F3F4F6] w-full h-[94vh] sm:h-auto sm:max-w-2xl rounded-t-[28px] sm:rounded-[28px] shadow-2xl border-0 sm:border sm:border-black/5 overflow-hidden sm:my-auto sm:max-h-[92vh] flex flex-col">
+        <div className="px-5 py-4 border-b border-slate-200/70 bg-white flex items-center justify-between">
+          <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
             إعدادات مساحتك الشخصية
           </h2>
           <button
             type="button"
             onClick={props.onClose}
             aria-label="إغلاق"
-            className="p-2 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
+            className="p-2 rounded-2xl bg-[#F3F4F6] hover:bg-slate-200 text-slate-700"
           >
             <X className="w-5 h-5" />
           </button>

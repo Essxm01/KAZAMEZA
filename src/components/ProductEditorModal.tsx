@@ -146,7 +146,7 @@ export function ProductEditorModal({
         key={platform.key}
         className={`bento-card rounded-[24px] overflow-hidden flex flex-col border ${platform.borderAccent}`}
       >
-        <div className={`px-4 py-3 ${platform.softSurfaceClass} border-b border-slate-100 dark:border-white/5 flex items-start justify-between gap-2`}>
+        <div className={`px-4 py-3 ${platform.softSurfaceClass} border-b border-slate-100 flex items-start justify-between gap-2`}>
           <div className="flex items-start gap-2.5 min-w-0">
             <span
               className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-2xs ${platform.iconBgClass}`}
@@ -154,10 +154,10 @@ export function ProductEditorModal({
               <PlatformIcon platform={platform.key} className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <span className="font-extrabold text-sm text-slate-900 dark:text-white block">
+              <span className="font-extrabold text-sm text-slate-900 block">
                 {platform.label}
               </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">{platform.subtitle}</span>
+              <span className="text-[11px] text-slate-500 block">{platform.subtitle}</span>
               {pageUrl && (
                 <a
                   href={pageUrl}
@@ -179,7 +179,7 @@ export function ProductEditorModal({
               type="button"
               onClick={() => fillEmptyPlatformsFrom(platform.key)}
               title="نسخ هذا النص للخانة الفارغة الأخرى"
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#21252d] border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-colors shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[11px] font-bold text-slate-700 transition-colors shrink-0"
             >
               <CopyCheck className="w-3.5 h-3.5" />
               <span>نسخ للفارغ</span>
@@ -199,9 +199,9 @@ export function ProductEditorModal({
               }))
             }
             placeholder={platform.placeholder}
-            className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] px-3.5 py-3 text-base sm:text-sm text-slate-900 dark:text-white text-right leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#FF4D00] custom-scrollbar transition-colors"
+            className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-3 text-base sm:text-sm text-slate-900 text-right leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#FF4D00] custom-scrollbar transition-colors"
           />
-          <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 px-1">
+          <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
             <span>بدون قيود على عدد الحروف</span>
             <span dir="ltr" className="tabular-nums font-semibold">
               {value.length.toLocaleString('ar-EG')} حرف
@@ -224,21 +224,21 @@ export function ProductEditorModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-[#F3F4F6] dark:bg-[#0e1015] w-full h-[96vh] sm:h-auto sm:max-w-5xl rounded-t-[28px] sm:rounded-[28px] shadow-2xl border-0 sm:border sm:border-black/5 dark:sm:border-white/10 overflow-hidden sm:my-auto sm:max-h-[94vh] flex flex-col"
+        className="bg-[#F3F4F6] w-full h-[96vh] sm:h-auto sm:max-w-5xl rounded-t-[28px] sm:rounded-[28px] shadow-2xl border-0 sm:border sm:border-black/5 overflow-hidden sm:my-auto sm:max-h-[94vh] flex flex-col"
       >
         {/* Modal Header */}
-        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-3 bg-white/95 dark:bg-[#171a21]/95 backdrop-blur-md sticky top-0 z-10">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-200/70 flex items-center justify-between gap-3 bg-white/95 backdrop-blur-md sticky top-0 z-10">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               disabled={saving}
               onClick={onClose}
               aria-label="رجوع"
-              className="sm:hidden p-2 -mr-1 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] text-slate-800 dark:text-slate-100 shrink-0"
+              className="sm:hidden p-2 -mr-1 rounded-2xl bg-[#F3F4F6] text-slate-800 shrink-0"
             >
               <ArrowRight className="w-5 h-5" />
             </button>
-            <h2 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white truncate">
+            <h2 className="text-base sm:text-xl font-extrabold text-slate-900 truncate">
               {initialProduct ? `تعديل: ${initialProduct.name}` : 'إضافة منتج جديد'}
             </h2>
           </div>
@@ -248,7 +248,7 @@ export function ProductEditorModal({
             disabled={saving}
             onClick={onClose}
             aria-label="إغلاق"
-            className="hidden sm:inline-flex p-2 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors"
+            className="hidden sm:inline-flex p-2 rounded-2xl bg-[#F3F4F6] hover:bg-slate-200 text-slate-700 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -257,7 +257,7 @@ export function ProductEditorModal({
         {/* Form Body */}
         <div className="p-3.5 sm:p-6 overflow-y-auto custom-scrollbar space-y-4 sm:space-y-5 flex-1">
           {error && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200 text-sm font-semibold">
+            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
               {error}
             </div>
           )}
@@ -265,7 +265,7 @@ export function ProductEditorModal({
           {/* Basic Info */}
           <div className="bento-card rounded-[24px] p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+              <label className="block text-xs sm:text-sm font-extrabold text-slate-800 mb-1.5">
                 اسم المنتج <span className="text-[#FF4D00]">*</span>
               </label>
               <input
@@ -274,13 +274,13 @@ export function ProductEditorModal({
                 dir="rtl"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="مثال: ساعة ذكية ألترا برو..."
-                className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] px-3.5 py-2.5 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
+                placeholder="مثال: طقم حلل جرانيت..."
+                className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
               />
             </div>
 
             <div>
-              <label className="block text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 mb-1.5">
+              <label className="block text-xs sm:text-sm font-extrabold text-slate-800 mb-1.5">
                 ملاحظة شخصية لنفسك (اختياري)
               </label>
               <input
@@ -289,7 +289,7 @@ export function ProductEditorModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="أي تذكير قبل النشر (السعر، الألوان، المقاسات)..."
-                className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] px-3.5 py-2.5 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
+                className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
               />
             </div>
           </div>
@@ -297,10 +297,10 @@ export function ProductEditorModal({
           {/* Images Upload Section */}
           <div className="bento-card rounded-[24px] p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-extrabold text-slate-900 dark:text-white">
+              <label className="text-sm font-extrabold text-slate-900">
                 صور المنتج ({images.length})
               </label>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">أول صورة هي الغلاف</span>
+              <span className="text-xs font-semibold text-slate-500">أول صورة هي الغلاف</span>
             </div>
 
             <div
@@ -317,8 +317,8 @@ export function ProductEditorModal({
               onClick={() => fileInputRef.current?.click()}
               className={`rounded-2xl border-2 border-dashed p-5 sm:p-6 text-center cursor-pointer transition-colors ${
                 dragging
-                  ? 'border-[#FF4D00] bg-orange-50/70 dark:bg-orange-950/30'
-                  : 'border-slate-300/90 dark:border-slate-700 hover:border-[#FF4D00]/60 bg-[#F6F7F9] dark:bg-[#21252d]/70'
+                  ? 'border-[#FF4D00] bg-orange-50/70'
+                  : 'border-slate-300/90 hover:border-[#FF4D00]/60 bg-[#F6F7F9]'
               }`}
             >
               <input
@@ -335,14 +335,14 @@ export function ProductEditorModal({
                   <span className="text-sm font-bold">جاري رفع الصور...</span>
                 </div>
               ) : (
-                <div className="flex flex-col items-center gap-1.5 text-slate-600 dark:text-slate-300">
-                  <div className="w-11 h-11 rounded-2xl bg-orange-50 dark:bg-orange-950/50 text-[#FF4D00] flex items-center justify-center">
+                <div className="flex flex-col items-center gap-1.5 text-slate-600">
+                  <div className="w-11 h-11 rounded-2xl bg-orange-50 text-[#FF4D00] flex items-center justify-center">
                     <UploadCloud className="w-6 h-6" />
                   </div>
-                  <p className="text-sm font-extrabold text-slate-900 dark:text-white mt-1">
+                  <p className="text-sm font-extrabold text-slate-900 mt-1">
                     اضغط لاختيار صور المنتج من جهازك
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-slate-500">
                     أو اسحب الصور وأفلتها هنا — يمكنك تحديد أكثر من صورة
                   </p>
                 </div>
@@ -354,10 +354,10 @@ export function ProductEditorModal({
                 {images.map((img, idx) => (
                   <div
                     key={img.id}
-                    className={`relative group rounded-2xl overflow-hidden border bg-[#F3F4F6] dark:bg-[#21252d] aspect-square ${
+                    className={`relative group rounded-2xl overflow-hidden border bg-[#F3F4F6] aspect-square ${
                       idx === 0
-                        ? 'border-[#FF4D00] ring-2 ring-orange-200 dark:ring-orange-900/60'
-                        : 'border-slate-200 dark:border-slate-700'
+                        ? 'border-[#FF4D00] ring-2 ring-orange-200'
+                        : 'border-slate-200'
                     }`}
                   >
                     <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
@@ -396,7 +396,7 @@ export function ProductEditorModal({
 
           {/* Platform Content Inputs */}
           <div className="space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white px-1">
+            <h3 className="text-sm font-extrabold text-slate-900 px-1">
               محتوى المنصات (جهّز النص لكل منصة)
             </h3>
 
@@ -414,7 +414,7 @@ export function ProductEditorModal({
                       className={`relative flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-xl text-xs font-extrabold transition-all ${
                         isActive
                           ? `${platform.topBarClass} text-white shadow-xs`
-                          : 'text-slate-700 dark:text-slate-300'
+                          : 'text-slate-700'
                       }`}
                     >
                       <PlatformIcon platform={platform.key} className="w-4 h-4" />
@@ -444,12 +444,12 @@ export function ProductEditorModal({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200/70 dark:border-white/10 bg-white/95 dark:bg-[#171a21]/95 backdrop-blur-md flex items-center justify-end gap-2.5 sticky bottom-0 z-10">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-200/70 bg-white/95 backdrop-blur-md flex items-center justify-end gap-2.5 sticky bottom-0 z-10">
           <button
             type="button"
             disabled={saving}
             onClick={onClose}
-            className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 rounded-2xl bg-[#F3F4F6] dark:bg-[#21252d] hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold transition-colors"
+            className="flex-1 sm:flex-none px-4 py-3 sm:py-2.5 rounded-2xl bg-[#F3F4F6] hover:bg-slate-200 text-slate-700 text-sm font-bold transition-colors"
           >
             إلغاء
           </button>

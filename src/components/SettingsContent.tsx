@@ -115,8 +115,8 @@ export function SettingsContent({
         <div
           className={`p-3.5 rounded-2xl text-sm font-semibold border ${
             message.type === 'ok'
-              ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200'
-              : 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
           }`}
         >
           {message.text}
@@ -127,15 +127,15 @@ export function SettingsContent({
       <div
         className={`p-4 rounded-[24px] border flex items-start gap-3 ${
           isCloudConfigured(settings)
-            ? 'bg-emerald-50/90 dark:bg-emerald-950/35 border-emerald-200/80 dark:border-emerald-900/60 text-emerald-950 dark:text-emerald-100'
-            : 'bento-card text-slate-800 dark:text-slate-100'
+            ? 'bg-emerald-50/90 border-emerald-200/80 text-emerald-950'
+            : 'bento-card text-slate-800'
         }`}
       >
         <div
           className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
             isCloudConfigured(settings)
-              ? 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-300'
-              : 'bg-orange-50 dark:bg-orange-950/50 text-[#FF4D00]'
+              ? 'bg-emerald-100 text-emerald-600'
+              : 'bg-orange-50 text-[#FF4D00]'
           }`}
         >
           {isCloudConfigured(settings) ? <Cloud className="w-5 h-5" /> : <HardDrive className="w-5 h-5" />}
@@ -158,13 +158,13 @@ export function SettingsContent({
 
       {/* Group 1: المساحة الشخصية */}
       <div className="space-y-1.5">
-        <div className="text-xs font-bold text-slate-400 dark:text-slate-500 px-2">المساحة الشخصية</div>
+        <div className="text-xs font-bold text-slate-400 px-2">المساحة الشخصية</div>
         <div className="bento-card rounded-[24px] p-4 space-y-2.5">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
               <Store className="w-4 h-4" />
             </div>
-            <label className="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-100">
+            <label className="text-xs sm:text-sm font-extrabold text-slate-800">
               اسم المتجر / المساحة
             </label>
           </div>
@@ -172,23 +172,23 @@ export function SettingsContent({
             type="text"
             value={workspaceName}
             onChange={(e) => setWorkspaceName(e.target.value)}
-            placeholder="مثال: استوديو المنتجات الشخصي"
-            className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] px-3.5 py-2.5 text-base sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
+            placeholder="مثال: KAZAMEZA | مستودع المطبخ والرفايع"
+            className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
           />
         </div>
       </div>
 
-      {/* Group 3: المزامنة السحابية */}
+      {/* Group 2: المزامنة السحابية */}
       <div className="space-y-1.5">
-        <div className="text-xs font-bold text-slate-400 dark:text-slate-500 px-2">المزامنة السحابية (Supabase)</div>
+        <div className="text-xs font-bold text-slate-400 px-2">المزامنة السحابية (Supabase)</div>
         <div className="bento-card rounded-[24px] p-4 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">بيانات الاتصال</h3>
+            <h3 className="text-sm font-extrabold text-slate-900">بيانات الاتصال</h3>
             {isCloudConfigured(settings) && (
               <button
                 type="button"
                 onClick={handleDisconnectCloud}
-                className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:underline"
               >
                 <CloudOff className="w-3.5 h-3.5" />
                 فصل السحابة
@@ -197,7 +197,7 @@ export function SettingsContent({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-bold text-slate-600 mb-1">
               Supabase Project URL
             </label>
             <input
@@ -206,12 +206,12 @@ export function SettingsContent({
               value={supabaseUrl}
               onChange={(e) => setSupabaseUrl(e.target.value)}
               placeholder="https://xxxxxxxxxxxx.supabase.co"
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] px-3.5 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00]"
+              className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+            <label className="block text-xs font-bold text-slate-600 mb-1">
               Supabase Anon / Public Key
             </label>
             <input
@@ -220,17 +220,17 @@ export function SettingsContent({
               value={supabaseAnonKey}
               onChange={(e) => setSupabaseAnonKey(e.target.value)}
               placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-              className="w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-[#F6F7F9] dark:bg-[#21252d] focus:bg-white dark:focus:bg-[#1c2029] px-3.5 py-2.5 text-sm font-mono text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00]"
+              className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00]"
             />
           </div>
 
           {/* Signature Orange Toggle Switch */}
           <div className="flex items-center justify-between gap-3 pt-1">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                 <Lock className="w-4 h-4" />
               </div>
-              <span className="text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200">
+              <span className="text-xs sm:text-sm font-bold text-slate-700">
                 قفل الموقع بتسجيل دخول شخصي
               </span>
             </div>
@@ -242,7 +242,7 @@ export function SettingsContent({
               disabled={!cloudActive}
               onClick={() => setRequireAuth((prev) => !prev)}
               className={`relative w-12 h-7 rounded-full transition-colors disabled:opacity-40 shrink-0 ${
-                requireAuth ? 'bg-[#FF4D00]' : 'bg-slate-300 dark:bg-slate-700'
+                requireAuth ? 'bg-[#FF4D00]' : 'bg-slate-300'
               }`}
             >
               <span
@@ -255,9 +255,9 @@ export function SettingsContent({
         </div>
       </div>
 
-      {/* Group 4: النسخ الاحتياطي */}
+      {/* Group 3: النسخ الاحتياطي */}
       <div className="space-y-1.5">
-        <div className="text-xs font-bold text-slate-400 dark:text-slate-500 px-2">
+        <div className="text-xs font-bold text-slate-400 px-2">
           النسخ الاحتياطي ({productCount.toLocaleString('ar-EG')} منتج حالياً)
         </div>
         <div className="bento-card rounded-[24px] p-4">
@@ -265,7 +265,7 @@ export function SettingsContent({
             <button
               type="button"
               onClick={onExportJson}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#F6F7F9] dark:bg-[#21252d] hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#F6F7F9] hover:bg-slate-200/70 text-slate-700 text-xs font-bold transition-colors"
             >
               <Download className="w-4 h-4 text-[#FF4D00]" />
               تصدير نسخة احتياطية (JSON)
@@ -283,16 +283,16 @@ export function SettingsContent({
                 <button
                   type="button"
                   onClick={() => importInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#F6F7F9] dark:bg-[#21252d] hover:bg-slate-200/70 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#F6F7F9] hover:bg-slate-200/70 text-slate-700 text-xs font-bold transition-colors"
                 >
-                  <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <Upload className="w-4 h-4 text-blue-600" />
                   استيراد ملف JSON
                 </button>
 
                 <button
                   type="button"
                   onClick={onResetDemo}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors"
                 >
                   <RotateCcw className="w-4 h-4" />
                   استعادة المنتجات التجريبية
@@ -309,7 +309,7 @@ export function SettingsContent({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 rounded-2xl bg-white dark:bg-[#171a21] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-800"
+            className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50"
           >
             إغلاق
           </button>
