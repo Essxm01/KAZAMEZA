@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
-import { EMPTY_CONTENT, EMPTY_PLATFORM_LINKS } from '../constants/platforms';
+import { computeIsPublished, EMPTY_CONTENT, EMPTY_PLATFORM_LINKS } from '../constants/platforms';
 import { SAMPLE_PRODUCTS } from '../data/sampleProducts';
 import type {
   CloudSettings,
@@ -8,6 +8,7 @@ import type {
   Product,
   ProductDraft,
   ProductImage,
+  PublishTarget,
 } from '../types';
 import { compressImageToDataUrl } from '../utils/imageUtils';
 
@@ -22,15 +23,82 @@ const LEGACY_WORKSPACE_NAMES = new Set([
   'استوديو المنتجات الشخصي',
 ]);
 
+interface SupabasePublishedPayload {
+  done?: boolean;
+  target?: PublishTarget;
+  social?: boolean;
+  store?: boolean;
+}
+
 interface SupabaseProductRow {
   id: string;
   name: string;
   notes: string | null;
   images: ProductImage[] | null;
   content: Record<string, string> | null;
-  published: Record<string, boolean> | null;
+  published: SupabasePublishedPayload | null;
   created_at: string;
   updated_at: string;
+}
+
+function isPublishTarget(value: unknown): value is PublishTarget {
+  return value === 'social' || value === 'social_store' || value === 'store';
+}
+
+function parsePublishState(
+  rawPublished?: SupabasePublishedPayload | null,
+  fallback?: {
+    publishTarget?: unknown;
+    socialPublished?: unknown;
+    storePublished?: unknown;
+    isPublished?: unknown;
+  },
+): {
+  publishTarget: PublishTarget;
+  socialPublished: boolean;
+  storePublished: boolean;
+  isPublished: boolean;
+} {
+  const publishTarget: PublishTarget = isPublishTarget(fallback?.publishTarget)
+    ? fallback.publishTarget
+    : isPublishTarget(rawPublished?.target)
+      ? rawPublished.target
+      : 'social';
+
+  const legacyDone = Boolean(fallback?.isPublished ?? rawPublished?.done);
+  const socialPublished =
+    typeof fallback?.socialPublished === 'boolean'
+      ? fallback.socialPublished
+      : typeof rawPublished?.social === 'boolean'
+        ? rawPublished.social
+        : publishTarget !== 'store'
+          ? legacyDone
+          : false;
+
+  const storePublished =
+    typeof fallback?.storePublished === 'boolean'
+      ? fallback.storePublished
+      : typeof rawPublished?.store === 'boolean'
+        ? rawPublished.store
+        : publishTarget === 'store'
+          ? legacyDone
+          : false;
+
+  const isPublished = computeIsPublished(publishTarget, socialPublished, storePublished);
+  return { publishTarget, socialPublished, storePublished, isPublished };
+}
+
+function serializePublishState(state: {
+  publishTarget: PublishTarget;
+  socialPublished: boolean;
+  storePublished: boolean;
+}): SupabasePublishedPayload {
+  return {
+    done: computeIsPublished(state.publishTarget, state.socialPublished, state.storePublished),
+    target: state.publishTarget,
+    social: state.socialPublished,
+    store: state.storePublished,
+  };
 }
 
 export function getEnvDefaults(): {
@@ -132,13 +200,14 @@ export function getSupabaseClient(settings: CloudSettings): SupabaseClient | nul
 }
 
 function mapRowToProduct(row: SupabaseProductRow): Product {
+  const publishState = parsePublishState(row.published);
   return {
     id: row.id,
     name: row.name,
     notes: row.notes ?? '',
     images: Array.isArray(row.images) ? row.images : [],
     content: pickContent(row.content),
-    isPublished: Boolean(row.published?.done),
+    ...publishState,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -153,16 +222,24 @@ function loadLocalProducts(): Product[] {
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return SAMPLE_PRODUCTS;
-    return parsed.map((item) => ({
-      id: String(item.id || `prod-${Date.now()}`),
-      name: String(item.name || 'منتج'),
-      notes: String(item.notes || ''),
-      images: Array.isArray(item.images) ? item.images : [],
-      content: pickContent(item.content),
-      isPublished: Boolean(item.isPublished ?? item.published?.done),
-      createdAt: String(item.createdAt || new Date().toISOString()),
-      updatedAt: String(item.updatedAt || new Date().toISOString()),
-    }));
+    return parsed.map((item) => {
+      const publishState = parsePublishState(item.published, {
+        publishTarget: item.publishTarget,
+        socialPublished: item.socialPublished,
+        storePublished: item.storePublished,
+        isPublished: item.isPublished,
+      });
+      return {
+        id: String(item.id || `prod-${Date.now()}`),
+        name: String(item.name || 'منتج'),
+        notes: String(item.notes || ''),
+        images: Array.isArray(item.images) ? item.images : [],
+        content: pickContent(item.content),
+        ...publishState,
+        createdAt: String(item.createdAt || new Date().toISOString()),
+        updatedAt: String(item.updatedAt || new Date().toISOString()),
+      };
+    });
   } catch {
     return SAMPLE_PRODUCTS;
   }
@@ -307,9 +384,15 @@ export async function uploadProductImageFile(
 export async function createProduct(draft: ProductDraft, settings: CloudSettings): Promise<Product> {
   const now = new Date().toISOString();
   const id = crypto.randomUUID ? crypto.randomUUID() : `prod-${Date.now()}`;
+  const isPublished = computeIsPublished(
+    draft.publishTarget,
+    draft.socialPublished,
+    draft.storePublished,
+  );
   const product: Product = {
     id,
     ...draft,
+    isPublished,
     createdAt: now,
     updatedAt: now,
   };
@@ -330,7 +413,7 @@ export async function createProduct(draft: ProductDraft, settings: CloudSettings
       notes: product.notes,
       images: product.images,
       content: product.content,
-      published: { done: product.isPublished },
+      published: serializePublishState(product),
       created_at: product.createdAt,
       updated_at: product.updatedAt,
     })
@@ -350,6 +433,12 @@ export async function updateProduct(
   settings: CloudSettings,
 ): Promise<Product> {
   const now = new Date().toISOString();
+  const isPublished = computeIsPublished(
+    draft.publishTarget,
+    draft.socialPublished,
+    draft.storePublished,
+  );
+  const normalizedDraft: ProductDraft = { ...draft, isPublished };
   const client = getSupabaseClient(settings);
 
   if (!client) {
@@ -359,7 +448,7 @@ export async function updateProduct(
       if (p.id !== id) return p;
       updatedItem = {
         ...p,
-        ...draft,
+        ...normalizedDraft,
         updatedAt: now,
       };
       return updatedItem;
@@ -374,11 +463,11 @@ export async function updateProduct(
   const { data, error } = await client
     .from('products')
     .update({
-      name: draft.name,
-      notes: draft.notes,
-      images: draft.images,
-      content: draft.content,
-      published: { done: draft.isPublished },
+      name: normalizedDraft.name,
+      notes: normalizedDraft.notes,
+      images: normalizedDraft.images,
+      content: normalizedDraft.content,
+      published: serializePublishState(normalizedDraft),
       updated_at: now,
     })
     .eq('id', id)
@@ -392,12 +481,21 @@ export async function updateProduct(
   return mapRowToProduct(data as SupabaseProductRow);
 }
 
-export async function updateProductPublished(
+export async function updateProductPublishState(
   id: string,
-  isPublished: boolean,
+  nextState: {
+    publishTarget: PublishTarget;
+    socialPublished: boolean;
+    storePublished: boolean;
+  },
   settings: CloudSettings,
 ): Promise<Product> {
   const now = new Date().toISOString();
+  const isPublished = computeIsPublished(
+    nextState.publishTarget,
+    nextState.socialPublished,
+    nextState.storePublished,
+  );
   const client = getSupabaseClient(settings);
 
   if (!client) {
@@ -405,7 +503,7 @@ export async function updateProductPublished(
     let updatedItem: Product | null = null;
     const next = current.map((p) => {
       if (p.id !== id) return p;
-      updatedItem = { ...p, isPublished, updatedAt: now };
+      updatedItem = { ...p, ...nextState, isPublished, updatedAt: now };
       return updatedItem;
     });
     if (!updatedItem) throw new Error('المنتج غير موجود.');
@@ -415,13 +513,13 @@ export async function updateProductPublished(
 
   const { data, error } = await client
     .from('products')
-    .update({ published: { done: isPublished }, updated_at: now })
+    .update({ published: serializePublishState(nextState), updated_at: now })
     .eq('id', id)
     .select()
     .single();
 
   if (error || !data) {
-    throw new Error(`تعذر تحديث حالة النشر: ${error?.message || 'خطأ غير معروف'}`);
+    throw new Error(`تعذر تحديث حالة وأماكن النشر: ${error?.message || 'خطأ غير معروف'}`);
   }
 
   return mapRowToProduct(data as SupabaseProductRow);
@@ -483,16 +581,24 @@ export function importLocalProductsJson(jsonText: string): Product[] {
   if (!Array.isArray(parsed)) {
     throw new Error('ملف النسخة الاحتياطية غير صالح.');
   }
-  const normalized: Product[] = parsed.map((item) => ({
-    id: String(item.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
-    name: String(item.name || 'منتج بدون اسم'),
-    notes: String(item.notes || ''),
-    images: Array.isArray(item.images) ? item.images : [],
-    content: pickContent(item.content),
-    isPublished: Boolean(item.isPublished ?? item.published?.done),
-    createdAt: String(item.createdAt || new Date().toISOString()),
-    updatedAt: String(item.updatedAt || new Date().toISOString()),
-  }));
+  const normalized: Product[] = parsed.map((item) => {
+    const publishState = parsePublishState(item.published, {
+      publishTarget: item.publishTarget,
+      socialPublished: item.socialPublished,
+      storePublished: item.storePublished,
+      isPublished: item.isPublished,
+    });
+    return {
+      id: String(item.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),
+      name: String(item.name || 'منتج بدون اسم'),
+      notes: String(item.notes || ''),
+      images: Array.isArray(item.images) ? item.images : [],
+      content: pickContent(item.content),
+      ...publishState,
+      createdAt: String(item.createdAt || new Date().toISOString()),
+      updatedAt: String(item.updatedAt || new Date().toISOString()),
+    };
+  });
   saveLocalProducts(normalized);
   return normalized;
 }

@@ -1,5 +1,7 @@
 export type PlatformKey = 'instagram' | 'facebook';
 
+export type PublishTarget = 'social' | 'social_store' | 'store';
+
 export interface ProductImage {
   id: string;
   url: string;
@@ -17,6 +19,9 @@ export interface Product {
   notes: string;
   images: ProductImage[];
   content: PlatformContent;
+  publishTarget: PublishTarget;
+  socialPublished: boolean;
+  storePublished: boolean;
   isPublished: boolean;
   createdAt: string;
   updatedAt: string;
@@ -27,6 +32,9 @@ export interface ProductDraft {
   notes: string;
   images: ProductImage[];
   content: PlatformContent;
+  publishTarget: PublishTarget;
+  socialPublished: boolean;
+  storePublished: boolean;
   isPublished: boolean;
 }
 

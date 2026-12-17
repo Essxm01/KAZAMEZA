@@ -9,20 +9,28 @@ import {
   Image as ImageIcon,
   Loader2,
   Package,
+  Share2,
   StickyNote,
+  Store,
   Trash2,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { PLATFORMS } from '../constants/platforms';
-import type { PlatformKey, Product } from '../types';
+import { getPublishTargetMeta, PLATFORMS, PUBLISH_TARGETS } from '../constants/platforms';
+import type { PlatformKey, Product, PublishTarget } from '../types';
 import { PlatformIcon } from './PlatformIcon';
+
+export interface PublishStatePatch {
+  publishTarget: PublishTarget;
+  socialPublished: boolean;
+  storePublished: boolean;
+}
 
 interface ProductCardProps {
   product: Product;
   onOpen: (product: Product) => void;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
-  onTogglePublished: (product: Product) => Promise<void>;
+  onUpdatePublishState: (product: Product, nextState: PublishStatePatch) => Promise<void>;
 }
 
 export function ProductCard({
@@ -30,15 +38,25 @@ export function ProductCard({
   onOpen,
   onEdit,
   onDelete,
-  onTogglePublished,
+  onUpdatePublishState,
 }: ProductCardProps) {
   const images = product.images;
   const hasMultiple = images.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [toggling, setToggling] = useState(false);
+  const [updatingKey, setUpdatingKey] = useState<'target' | 'social' | 'store' | null>(null);
   const [copiedPlatform, setCopiedPlatform] = useState<PlatformKey | null>(null);
+
+  const targetMeta = getPublishTargetMeta(product.publishTarget);
+  const partialStatusLabel =
+    product.publishTarget === 'social_store' && !product.isPublished
+      ? product.socialPublished && !product.storePublished
+        ? 'نُشر سوشيال • باقي المتجر'
+        : !product.socialPublished && product.storePublished
+          ? 'على المتجر • باقي السوشيال'
+          : null
+      : null;
 
   const pointerStartXRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
@@ -96,14 +114,18 @@ export function ProductCard({
     onOpen(product);
   };
 
-  const handleToggle = async (e: React.MouseEvent<HTMLButtonElement>) => {
+  const applyPublishPatch = async (
+    e: React.MouseEvent<HTMLButtonElement>,
+    key: 'target' | 'social' | 'store',
+    patch: PublishStatePatch,
+  ) => {
     e.stopPropagation();
-    if (toggling) return;
-    setToggling(true);
+    if (updatingKey) return;
+    setUpdatingKey(key);
     try {
-      await onTogglePublished(product);
+      await onUpdatePublishState(product, patch);
     } finally {
-      setToggling(false);
+      setUpdatingKey(null);
     }
   };
 
@@ -188,11 +210,26 @@ export function ProductCard({
             </span>
           </div>
 
-          {/* Published badge */}
-          {product.isPublished && (
+          {/* Published / Partial Status Badge */}
+          {product.isPublished ? (
             <div className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-600 text-white shadow-xs pointer-events-none z-10">
               <CheckCircle2 className="w-3 h-3" />
               <span>تم النشر</span>
+            </div>
+          ) : partialStatusLabel ? (
+            <div className="absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500 text-white shadow-xs pointer-events-none z-10">
+              <span>{partialStatusLabel}</span>
+            </div>
+          ) : (
+            <div
+              className={`absolute top-2 right-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold shadow-xs backdrop-blur-md pointer-events-none z-10 ${targetMeta.badgeClass}`}
+            >
+              {product.publishTarget === 'social' ? (
+                <Share2 className="w-3 h-3" />
+              ) : (
+                <Store className="w-3 h-3" />
+              )}
+              <span>{targetMeta.shortLabel}</span>
             </div>
           )}
 
@@ -282,6 +319,44 @@ export function ProductCard({
           </div>
         </div>
 
+        {/* Quick 1-Click Publish Destination Switcher */}
+        <div
+          className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]"
+          aria-label="مكان نشر المنتج"
+        >
+          {PUBLISH_TARGETS.map((target) => {
+            const isActive = product.publishTarget === target.key;
+            const Icon = target.key === 'social' ? Share2 : Store;
+            return (
+              <button
+                key={target.key}
+                type="button"
+                disabled={updatingKey !== null}
+                title={target.description}
+                onClick={(e) => {
+                  if (isActive) {
+                    e.stopPropagation();
+                    return;
+                  }
+                  void applyPublishPatch(e, 'target', {
+                    publishTarget: target.key,
+                    socialPublished: product.socialPublished,
+                    storePublished: product.storePublished,
+                  });
+                }}
+                className={`py-1 px-1.5 rounded-[10px] text-[10.5px] font-extrabold transition-all inline-flex items-center justify-center gap-1 truncate disabled:opacity-70 ${
+                  isActive
+                    ? target.activeTabClass
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                }`}
+              >
+                <Icon className="w-3 h-3 shrink-0" />
+                <span className="truncate">{target.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Optional Note Pill */}
         {product.notes && (
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50/90 border border-amber-200/70 text-amber-800 text-[11px] font-semibold">
@@ -352,36 +427,143 @@ export function ProductCard({
           })}
         </div>
 
-        {/* Clean Balanced Bottom Action Bar: Open Details + Publish Toggle */}
-        <div className="mt-auto pt-2 border-t border-slate-100 flex items-center gap-2">
+        {/* Clean Balanced Bottom Action Bar: Open Details + Publish Toggle(s) */}
+        <div className="mt-auto pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => onOpen(product)}
-            className="flex-1 py-2 px-3 rounded-xl bg-[#181A1F] hover:bg-slate-800 active:scale-[0.98] text-white text-xs font-extrabold transition-all text-center"
+            className="flex-1 min-w-[115px] py-2 px-3 rounded-xl bg-[#181A1F] hover:bg-slate-800 active:scale-[0.98] text-white text-xs font-extrabold transition-all text-center"
           >
             عرض الصور والنص
           </button>
 
-          <button
-            type="button"
-            disabled={toggling}
-            onClick={handleToggle}
-            title={product.isPublished ? 'اضغط لإلغاء علامة تم النشر' : 'اضغط لتعليم المنتج أنه تم نشره'}
-            className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-all active:scale-[0.98] disabled:opacity-60 ${
-              product.isPublished
-                ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
-                : 'bg-[#F3F4F6] hover:bg-emerald-50 border-slate-200/80 text-slate-700 hover:text-emerald-700 hover:border-emerald-300'
-            }`}
-          >
-            {toggling ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : product.isPublished ? (
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            ) : (
-              <Circle className="w-3.5 h-3.5 text-slate-400" />
-            )}
-            <span>{product.isPublished ? 'تم النشر' : 'تعليم منشور'}</span>
-          </button>
+          {product.publishTarget === 'social_store' ? (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={updatingKey !== null}
+                onClick={(e) =>
+                  void applyPublishPatch(e, 'social', {
+                    publishTarget: product.publishTarget,
+                    socialPublished: !product.socialPublished,
+                    storePublished: product.storePublished,
+                  })
+                }
+                title={
+                  product.socialPublished
+                    ? 'تم النشر على السوشيال — اضغط للإلغاء'
+                    : 'تعليم أنه تم نشره على فيسبوك وإنستجرام'
+                }
+                className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[11px] font-extrabold transition-all active:scale-[0.98] disabled:opacity-60 ${
+                  product.socialPublished
+                    ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
+                    : 'bg-[#F3F4F6] hover:bg-emerald-50 border-slate-200/80 text-slate-700 hover:text-emerald-700 hover:border-emerald-300'
+                }`}
+              >
+                {updatingKey === 'social' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : product.socialPublished ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Circle className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span>سوشيال</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={updatingKey !== null}
+                onClick={(e) =>
+                  void applyPublishPatch(e, 'store', {
+                    publishTarget: product.publishTarget,
+                    socialPublished: product.socialPublished,
+                    storePublished: !product.storePublished,
+                  })
+                }
+                title={
+                  product.storePublished
+                    ? 'تمت الإضافة على المتجر — اضغط للإلغاء'
+                    : 'تعليم أنه تمت إضافته على المتجر'
+                }
+                className={`inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl border text-[11px] font-extrabold transition-all active:scale-[0.98] disabled:opacity-60 ${
+                  product.storePublished
+                    ? 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs'
+                    : 'bg-[#F3F4F6] hover:bg-violet-50 border-slate-200/80 text-slate-700 hover:text-violet-700 hover:border-violet-300'
+                }`}
+              >
+                {updatingKey === 'store' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : product.storePublished ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Store className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span>المتجر</span>
+              </button>
+            </div>
+          ) : product.publishTarget === 'store' ? (
+            <button
+              type="button"
+              disabled={updatingKey !== null}
+              onClick={(e) =>
+                void applyPublishPatch(e, 'store', {
+                  publishTarget: product.publishTarget,
+                  socialPublished: product.socialPublished,
+                  storePublished: !product.storePublished,
+                })
+              }
+              title={
+                product.storePublished
+                  ? 'اضغط لإلغاء علامة تمت الإضافة للمتجر'
+                  : 'اضغط لتعليم المنتج أنه أُضيف على المتجر'
+              }
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-all active:scale-[0.98] disabled:opacity-60 ${
+                product.storePublished
+                  ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
+                  : 'bg-[#F3F4F6] hover:bg-teal-50 border-slate-200/80 text-slate-700 hover:text-teal-700 hover:border-teal-300'
+              }`}
+            >
+              {updatingKey === 'store' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : product.storePublished ? (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              ) : (
+                <Store className="w-3.5 h-3.5 text-slate-400" />
+              )}
+              <span>{product.storePublished ? 'تم على المتجر' : 'تعليم للمتجر'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={updatingKey !== null}
+              onClick={(e) =>
+                void applyPublishPatch(e, 'social', {
+                  publishTarget: product.publishTarget,
+                  socialPublished: !product.socialPublished,
+                  storePublished: product.storePublished,
+                })
+              }
+              title={
+                product.socialPublished
+                  ? 'اضغط لإلغاء علامة تم النشر'
+                  : 'اضغط لتعليم المنتج أنه تم نشره'
+              }
+              className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-all active:scale-[0.98] disabled:opacity-60 ${
+                product.socialPublished
+                  ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
+                  : 'bg-[#F3F4F6] hover:bg-emerald-50 border-slate-200/80 text-slate-700 hover:text-emerald-700 hover:border-emerald-300'
+              }`}
+            >
+              {updatingKey === 'social' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : product.socialPublished ? (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              ) : (
+                <Circle className="w-3.5 h-3.5 text-slate-400" />
+              )}
+              <span>{product.socialPublished ? 'تم النشر' : 'تعليم منشور'}</span>
+            </button>
+          )}
         </div>
       </div>
     </article>

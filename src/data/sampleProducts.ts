@@ -60,6 +60,9 @@ export const SAMPLE_PRODUCTS: Product[] = [
 🚚 متاح الشحن لجميع المحافظات.
 للطلب والاستفسار ابعتلنا رسالة على الصفحة أو اكتب "السعر" في التعليقات 👇`,
     },
+    publishTarget: 'social_store',
+    socialPublished: true,
+    storePublished: true,
     isPublished: true,
     createdAt: now,
     updatedAt: now,
@@ -96,6 +99,9 @@ export const SAMPLE_PRODUCTS: Product[] = [
 
 اطلبي الطقم دلوقتي من رسائل الصفحة 🚚`,
     },
+    publishTarget: 'social_store',
+    socialPublished: true,
+    storePublished: false,
     isPublished: false,
     createdAt: now,
     updatedAt: now,
@@ -131,6 +137,9 @@ export const SAMPLE_PRODUCTS: Product[] = [
 
 متاح التوصيل لباب البيت 🚚 — ابعتلنا رسالة للطلب والاستفسار 👇`,
     },
+    publishTarget: 'social',
+    socialPublished: false,
+    storePublished: false,
     isPublished: false,
     createdAt: now,
     updatedAt: now,

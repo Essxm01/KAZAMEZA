@@ -11,6 +11,8 @@ import {
   Plus,
   Search,
   Settings,
+  Share2,
+  Store,
   Trash2,
   X,
 } from 'lucide-react';
@@ -19,11 +21,11 @@ import { AuthGate } from './components/AuthGate';
 import { BrandLogo } from './components/BrandLogo';
 import { PlatformIcon } from './components/PlatformIcon';
 import { PlatformLinksModal } from './components/PlatformLinksModal';
-import { ProductCard } from './components/ProductCard';
+import { ProductCard, type PublishStatePatch } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
-import { PLATFORMS } from './constants/platforms';
+import { PLATFORMS, PUBLISH_TARGETS } from './constants/platforms';
 import {
   createProduct,
   deleteProduct,
@@ -40,13 +42,14 @@ import {
   saveRemotePlatformLinks,
   signOutTeamMember,
   updateProduct,
-  updateProductPublished,
+  updateProductPublishState,
 } from './services/storage';
 import type {
   CloudSettings,
   PlatformLinks,
   Product,
   ProductDraft,
+  PublishTarget,
 } from './types';
 
 export function App() {
@@ -61,6 +64,7 @@ export function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [publishFilter, setPublishFilter] = useState<'all' | 'pending' | 'published'>('all');
+  const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
 
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null | undefined>(undefined);
@@ -187,11 +191,21 @@ export function App() {
   const pendingCount = products.length - publishedCount;
   const progressPercent = products.length > 0 ? Math.round((publishedCount / products.length) * 100) : 0;
 
+  const targetCounts = useMemo(
+    () => ({
+      social: products.filter((p) => p.publishTarget === 'social').length,
+      social_store: products.filter((p) => p.publishTarget === 'social_store').length,
+      store: products.filter((p) => p.publishTarget === 'store').length,
+    }),
+    [products],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
       if (publishFilter === 'published' && !p.isPublished) return false;
       if (publishFilter === 'pending' && p.isPublished) return false;
+      if (targetFilter !== 'all' && p.publishTarget !== targetFilter) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -199,7 +213,7 @@ export function App() {
         PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q))
       );
     });
-  }, [products, searchQuery, publishFilter]);
+  }, [products, searchQuery, publishFilter, targetFilter]);
 
   const handleSaveProduct = async (draft: ProductDraft, existingId?: string) => {
     if (existingId) {
@@ -212,17 +226,13 @@ export function App() {
     }
   };
 
-  const handleToggleProductPublished = async (product: Product) => {
+  const handleUpdatePublishState = async (product: Product, nextState: PublishStatePatch) => {
     setError(null);
     try {
-      const updated = await updateProductPublished(
-        product.id,
-        !product.isPublished,
-        cloudSettings,
-      );
+      const updated = await updateProductPublishState(product.id, nextState, cloudSettings);
       setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تحديث حالة النشر.');
+      setError(err instanceof Error ? err.message : 'تعذر تحديث حالة وأماكن النشر.');
     }
   };
 
@@ -419,6 +429,43 @@ export function App() {
                 تم النشر ({publishedCount.toLocaleString('ar-EG')})
               </button>
             </div>
+
+            {/* Destination Filter Pills */}
+            <div className="flex items-center gap-1 flex-wrap pt-0.5">
+              <button
+                type="button"
+                onClick={() => setTargetFilter('all')}
+                className={`py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                  targetFilter === 'all'
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-[#F3F4F6] text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                كل الأماكن
+              </button>
+              {PUBLISH_TARGETS.map((target) => {
+                const active = targetFilter === target.key;
+                const count = targetCounts[target.key];
+                const Icon = target.key === 'social' ? Share2 : Store;
+                return (
+                  <button
+                    key={target.key}
+                    type="button"
+                    onClick={() => setTargetFilter(active ? 'all' : target.key)}
+                    className={`inline-flex items-center gap-1 py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                      active
+                        ? target.activeTabClass
+                        : 'bg-[#F3F4F6] text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Icon className="w-3 h-3" />
+                    <span>
+                      {target.shortLabel} ({count.toLocaleString('ar-EG')})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Tile 2 (Middle): Direct Quick Social Pages */}
@@ -577,7 +624,7 @@ export function App() {
                 onOpen={(p) => setActiveProductId(p.id)}
                 onEdit={(p) => setEditingProduct(p)}
                 onDelete={(p) => setDeletingProduct(p)}
-                onTogglePublished={handleToggleProductPublished}
+                onUpdatePublishState={handleUpdatePublishState}
               />
             ))}
           </section>
@@ -596,6 +643,7 @@ export function App() {
             setEditingProduct(p);
           }}
           onOpenPlatformLinks={() => setLinksOpen(true)}
+          onUpdatePublishState={handleUpdatePublishState}
         />
       )}
 

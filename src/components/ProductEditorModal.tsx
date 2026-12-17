@@ -4,13 +4,20 @@ import {
   ExternalLink,
   Loader2,
   Save,
+  Share2,
   Star,
+  Store,
   Trash2,
   UploadCloud,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMPTY_CONTENT, PLATFORMS } from '../constants/platforms';
+import {
+  computeIsPublished,
+  EMPTY_CONTENT,
+  PLATFORMS,
+  PUBLISH_TARGETS,
+} from '../constants/platforms';
 import { deleteStorageImages, normalizeUrl, uploadProductImageFile } from '../services/storage';
 import type {
   CloudSettings,
@@ -18,6 +25,7 @@ import type {
   Product,
   ProductDraft,
   ProductImage,
+  PublishTarget,
 } from '../types';
 import { PlatformIcon } from './PlatformIcon';
 
@@ -36,6 +44,9 @@ export function ProductEditorModal({
 }: ProductEditorModalProps) {
   const [name, setName] = useState(initialProduct?.name ?? '');
   const [notes, setNotes] = useState(initialProduct?.notes ?? '');
+  const [publishTarget, setPublishTarget] = useState<PublishTarget>(
+    initialProduct?.publishTarget ?? 'social',
+  );
   const [images, setImages] = useState<ProductImage[]>(initialProduct?.images ?? []);
   const [content, setContent] = useState(
     initialProduct?.content ? { ...initialProduct.content } : { ...EMPTY_CONTENT },
@@ -136,13 +147,18 @@ export function ProductEditorModal({
     setSaving(true);
     setError(null);
     try {
+      const socialPublished = initialProduct?.socialPublished ?? false;
+      const storePublished = initialProduct?.storePublished ?? false;
       await onSave(
         {
           name: name.trim(),
           notes: notes.trim(),
           images,
           content,
-          isPublished: initialProduct?.isPublished ?? false,
+          publishTarget,
+          socialPublished,
+          storePublished,
+          isPublished: computeIsPublished(publishTarget, socialPublished, storePublished),
         },
         initialProduct?.id,
       );
@@ -323,6 +339,52 @@ export function ProductEditorModal({
                 placeholder="أي تذكير قبل النشر (السعر، الألوان، المقاسات)..."
                 className="w-full rounded-2xl border border-slate-200 bg-[#F6F7F9] focus:bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition-colors"
               />
+            </div>
+
+            {/* Publishing Destination Selector */}
+            <div className="md:col-span-2 pt-1 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs sm:text-sm font-extrabold text-slate-800">
+                  أين سيتم نشر هذا المنتج؟
+                </label>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  يساعدك في المتابعة والفلترة بدون لخبطة
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {PUBLISH_TARGETS.map((target) => {
+                  const selected = publishTarget === target.key;
+                  const Icon = target.key === 'social' ? Share2 : Store;
+                  return (
+                    <button
+                      key={target.key}
+                      type="button"
+                      onClick={() => setPublishTarget(target.key)}
+                      className={`p-3 rounded-2xl border text-right transition-all flex items-start gap-2.5 ${
+                        selected
+                          ? `${target.cardBorderClass} ring-2 ring-offset-1 ring-black/5 shadow-2xs`
+                          : 'border-slate-200 bg-[#F6F7F9] hover:bg-white text-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                          selected ? target.activeTabClass : 'bg-white text-slate-500 border border-slate-200/80'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs sm:text-sm font-extrabold leading-tight">
+                          {target.label}
+                        </span>
+                        <span className="block text-[11px] opacity-75 mt-0.5 leading-snug">
+                          {target.description}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

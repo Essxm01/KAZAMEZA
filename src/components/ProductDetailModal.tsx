@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Circle,
   Copy,
   Download,
   Edit3,
@@ -12,12 +13,14 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   Link2,
+  Loader2,
   Share2,
   StickyNote,
+  Store,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { PLATFORMS } from '../constants/platforms';
+import { getPublishTargetMeta, PLATFORMS, PUBLISH_TARGETS } from '../constants/platforms';
 import { normalizeUrl } from '../services/storage';
 import type { PlatformKey, PlatformLinks, Product } from '../types';
 import {
@@ -28,6 +31,7 @@ import {
   shareProductImages,
 } from '../utils/imageUtils';
 import { PlatformIcon } from './PlatformIcon';
+import type { PublishStatePatch } from './ProductCard';
 
 interface ProductDetailModalProps {
   product: Product;
@@ -35,6 +39,7 @@ interface ProductDetailModalProps {
   onClose: () => void;
   onEdit: (product: Product) => void;
   onOpenPlatformLinks: () => void;
+  onUpdatePublishState: (product: Product, nextState: PublishStatePatch) => Promise<void>;
 }
 
 export function ProductDetailModal({
@@ -43,6 +48,7 @@ export function ProductDetailModal({
   onClose,
   onEdit,
   onOpenPlatformLinks,
+  onUpdatePublishState,
 }: ProductDetailModalProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -54,7 +60,23 @@ export function ProductDetailModal({
   const [copiedImageId, setCopiedImageId] = useState<string | null>(null);
   const [zipLoading, setZipLoading] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
+  const [updatingPublish, setUpdatingPublish] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+
+  const targetMeta = getPublishTargetMeta(product.publishTarget);
+
+  const handlePublishPatch = async (patch: PublishStatePatch) => {
+    if (updatingPublish) return;
+    setUpdatingPublish(true);
+    setFeedbackError(null);
+    try {
+      await onUpdatePublishState(product, patch);
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : 'تعذر تحديث حالة وأماكن النشر.');
+    } finally {
+      setUpdatingPublish(false);
+    }
+  };
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -301,6 +323,16 @@ export function ProductDetailModal({
             <h2 className="text-base sm:text-xl font-extrabold text-slate-900 truncate">
               {product.name}
             </h2>
+            <span
+              className={`hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${targetMeta.badgeClass}`}
+            >
+              {product.publishTarget === 'social' ? (
+                <Share2 className="w-3 h-3" />
+              ) : (
+                <Store className="w-3 h-3" />
+              )}
+              <span>{targetMeta.shortLabel}</span>
+            </span>
             {product.isPublished && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -336,6 +368,102 @@ export function ProductDetailModal({
               {feedbackError}
             </div>
           )}
+
+          {/* Destination & Publish Status Bar */}
+          <div className="bento-card rounded-[22px] p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <span className="text-xs font-extrabold text-slate-500 shrink-0">مكان النشر:</span>
+              <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]">
+                {PUBLISH_TARGETS.map((target) => {
+                  const isActive = product.publishTarget === target.key;
+                  const Icon = target.key === 'social' ? Share2 : Store;
+                  return (
+                    <button
+                      key={target.key}
+                      type="button"
+                      disabled={updatingPublish}
+                      onClick={() => {
+                        if (!isActive) {
+                          void handlePublishPatch({
+                            publishTarget: target.key,
+                            socialPublished: product.socialPublished,
+                            storePublished: product.storePublished,
+                          });
+                        }
+                      }}
+                      className={`py-1.5 px-2.5 rounded-[10px] text-[11px] font-extrabold transition-all inline-flex items-center justify-center gap-1 disabled:opacity-70 ${
+                        isActive
+                          ? target.activeTabClass
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{target.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-extrabold text-slate-500 shrink-0">حالة التنفيذ:</span>
+              {product.publishTarget !== 'store' && (
+                <button
+                  type="button"
+                  disabled={updatingPublish}
+                  onClick={() =>
+                    void handlePublishPatch({
+                      publishTarget: product.publishTarget,
+                      socialPublished: !product.socialPublished,
+                      storePublished: product.storePublished,
+                    })
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all disabled:opacity-60 ${
+                    product.socialPublished
+                      ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
+                      : 'bg-[#F3F4F6] hover:bg-emerald-50 border-slate-200 text-slate-700 hover:text-emerald-700'
+                  }`}
+                >
+                  {updatingPublish ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : product.socialPublished ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Circle className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  <span>{product.socialPublished ? 'تم النشر سوشيال' : 'تعليم منشور سوشيال'}</span>
+                </button>
+              )}
+
+              {product.publishTarget !== 'social' && (
+                <button
+                  type="button"
+                  disabled={updatingPublish}
+                  onClick={() =>
+                    void handlePublishPatch({
+                      publishTarget: product.publishTarget,
+                      socialPublished: product.socialPublished,
+                      storePublished: !product.storePublished,
+                    })
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all disabled:opacity-60 ${
+                    product.storePublished
+                      ? 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs'
+                      : 'bg-[#F3F4F6] hover:bg-violet-50 border-slate-200 text-slate-700 hover:text-violet-700'
+                  }`}
+                >
+                  {updatingPublish ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : product.storePublished ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : (
+                    <Store className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                  <span>{product.storePublished ? 'تمت الإضافة للمتجر' : 'تعليم أُضيف للمتجر'}</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           {product.notes && (
             <div className="p-3.5 sm:p-4 rounded-[22px] bg-amber-50/90 border border-amber-200/80 text-amber-950 flex items-start gap-3">
