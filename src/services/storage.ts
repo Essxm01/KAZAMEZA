@@ -76,6 +76,8 @@ function parsePublishState(
     storePublished?: unknown;
     isPublished?: unknown;
     scheduledAt?: unknown;
+    previousScheduledAt?: unknown;
+    fbPostId?: unknown;
     metaStatus?: unknown;
     metaRequestId?: unknown;
     metaRequestedAt?: unknown;
