@@ -45,7 +45,7 @@ export function ProductEditorModal({
   const [name, setName] = useState(initialProduct?.name ?? '');
   const [notes, setNotes] = useState(initialProduct?.notes ?? '');
   const [publishTarget, setPublishTarget] = useState<PublishTarget>(
-    initialProduct?.publishTarget ?? 'social',
+    initialProduct?.publishTarget ?? 'social_store',
   );
   const [images, setImages] = useState<ProductImage[]>(initialProduct?.images ?? []);
   const [content, setContent] = useState(
@@ -351,10 +351,10 @@ export function ProductEditorModal({
                   يساعدك في المتابعة والفلترة بدون لخبطة
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {PUBLISH_TARGETS.map((target) => {
                   const selected = publishTarget === target.key;
-                  const Icon = target.key === 'social' ? Share2 : Store;
+                  const Icon = target.key === 'social_store' ? Store : Share2;
                   return (
                     <button
                       key={target.key}

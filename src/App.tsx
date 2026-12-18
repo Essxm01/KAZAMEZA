@@ -193,9 +193,8 @@ export function App() {
 
   const targetCounts = useMemo(
     () => ({
-      social: products.filter((p) => p.publishTarget === 'social').length,
       social_store: products.filter((p) => p.publishTarget === 'social_store').length,
-      store: products.filter((p) => p.publishTarget === 'store').length,
+      social: products.filter((p) => p.publishTarget === 'social').length,
     }),
     [products],
   );
@@ -446,7 +445,7 @@ export function App() {
               {PUBLISH_TARGETS.map((target) => {
                 const active = targetFilter === target.key;
                 const count = targetCounts[target.key];
-                const Icon = target.key === 'social' ? Share2 : Store;
+                const Icon = target.key === 'social_store' ? Store : Share2;
                 return (
                   <button
                     key={target.key}

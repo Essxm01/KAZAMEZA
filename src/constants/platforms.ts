@@ -12,31 +12,22 @@ export interface PublishTargetMeta {
 
 export const PUBLISH_TARGETS: PublishTargetMeta[] = [
   {
-    key: 'social',
-    label: 'سوشيال فقط',
-    shortLabel: 'سوشيال فقط',
-    description: 'يُنشر على فيسبوك وإنستجرام فقط',
-    badgeClass: 'bg-sky-600/90 text-white',
-    activeTabClass: 'bg-sky-600 text-white shadow-xs',
-    cardBorderClass: 'border-sky-300 bg-sky-50/80 text-sky-900',
-  },
-  {
     key: 'social_store',
     label: 'سوشيال + المتجر',
     shortLabel: 'سوشيال + المتجر',
-    description: 'يُنشر على فيسبوك وإنستجرام ويُضاف على المتجر',
+    description: 'الافتراضي — يُنشر على فيسبوك وإنستجرام ويُضاف على المتجر',
     badgeClass: 'bg-violet-600/95 text-white',
     activeTabClass: 'bg-violet-600 text-white shadow-xs',
     cardBorderClass: 'border-violet-300 bg-violet-50/80 text-violet-900',
   },
   {
-    key: 'store',
-    label: 'المتجر فقط',
-    shortLabel: 'المتجر فقط',
-    description: 'يُضاف على المتجر الإلكتروني فقط',
-    badgeClass: 'bg-teal-600/95 text-white',
-    activeTabClass: 'bg-teal-600 text-white shadow-xs',
-    cardBorderClass: 'border-teal-300 bg-teal-50/80 text-teal-900',
+    key: 'social',
+    label: 'سوشيال فقط',
+    shortLabel: 'سوشيال فقط',
+    description: 'حالة خاصة — يُنشر على فيسبوك وإنستجرام فقط بدون المتجر',
+    badgeClass: 'bg-sky-600/90 text-white',
+    activeTabClass: 'bg-sky-600 text-white shadow-xs',
+    cardBorderClass: 'border-sky-300 bg-sky-50/80 text-sky-900',
   },
 ];
 
@@ -50,7 +41,6 @@ export function computeIsPublished(
   storePublished: boolean,
 ): boolean {
   if (target === 'social_store') return socialPublished && storePublished;
-  if (target === 'store') return storePublished;
   return socialPublished;
 }
 

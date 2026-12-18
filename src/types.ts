@@ -1,6 +1,6 @@
 export type PlatformKey = 'instagram' | 'facebook';
 
-export type PublishTarget = 'social' | 'social_store' | 'store';
+export type PublishTarget = 'social_store' | 'social';
 
 export interface ProductImage {
   id: string;

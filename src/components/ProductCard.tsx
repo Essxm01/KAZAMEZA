@@ -321,12 +321,12 @@ export function ProductCard({
 
         {/* Quick 1-Click Publish Destination Switcher */}
         <div
-          className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]"
+          className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]"
           aria-label="مكان نشر المنتج"
         >
           {PUBLISH_TARGETS.map((target) => {
             const isActive = product.publishTarget === target.key;
-            const Icon = target.key === 'social' ? Share2 : Store;
+            const Icon = target.key === 'social_store' ? Store : Share2;
             return (
               <button
                 key={target.key}
@@ -344,13 +344,13 @@ export function ProductCard({
                     storePublished: product.storePublished,
                   });
                 }}
-                className={`py-1 px-1.5 rounded-[10px] text-[10.5px] font-extrabold transition-all inline-flex items-center justify-center gap-1 truncate disabled:opacity-70 ${
+                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all inline-flex items-center justify-center gap-1.5 truncate disabled:opacity-70 ${
                   isActive
                     ? target.activeTabClass
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                 }`}
               >
-                <Icon className="w-3 h-3 shrink-0" />
+                <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{target.shortLabel}</span>
               </button>
             );
@@ -501,37 +501,6 @@ export function ProductCard({
                 <span>المتجر</span>
               </button>
             </div>
-          ) : product.publishTarget === 'store' ? (
-            <button
-              type="button"
-              disabled={updatingKey !== null}
-              onClick={(e) =>
-                void applyPublishPatch(e, 'store', {
-                  publishTarget: product.publishTarget,
-                  socialPublished: product.socialPublished,
-                  storePublished: !product.storePublished,
-                })
-              }
-              title={
-                product.storePublished
-                  ? 'اضغط لإلغاء علامة تمت الإضافة للمتجر'
-                  : 'اضغط لتعليم المنتج أنه أُضيف على المتجر'
-              }
-              className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-all active:scale-[0.98] disabled:opacity-60 ${
-                product.storePublished
-                  ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
-                  : 'bg-[#F3F4F6] hover:bg-teal-50 border-slate-200/80 text-slate-700 hover:text-teal-700 hover:border-teal-300'
-              }`}
-            >
-              {updatingKey === 'store' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : product.storePublished ? (
-                <CheckCircle2 className="w-3.5 h-3.5" />
-              ) : (
-                <Store className="w-3.5 h-3.5 text-slate-400" />
-              )}
-              <span>{product.storePublished ? 'تم على المتجر' : 'تعليم للمتجر'}</span>
-            </button>
           ) : (
             <button
               type="button"

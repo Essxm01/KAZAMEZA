@@ -42,7 +42,7 @@ interface SupabaseProductRow {
 }
 
 function isPublishTarget(value: unknown): value is PublishTarget {
-  return value === 'social' || value === 'social_store' || value === 'store';
+  return value === 'social_store' || value === 'social';
 }
 
 function parsePublishState(
@@ -63,7 +63,7 @@ function parsePublishState(
     ? fallback.publishTarget
     : isPublishTarget(rawPublished?.target)
       ? rawPublished.target
-      : 'social';
+      : 'social_store';
 
   const legacyDone = Boolean(fallback?.isPublished ?? rawPublished?.done);
   const socialPublished =
@@ -71,16 +71,14 @@ function parsePublishState(
       ? fallback.socialPublished
       : typeof rawPublished?.social === 'boolean'
         ? rawPublished.social
-        : publishTarget !== 'store'
-          ? legacyDone
-          : false;
+        : legacyDone;
 
   const storePublished =
     typeof fallback?.storePublished === 'boolean'
       ? fallback.storePublished
       : typeof rawPublished?.store === 'boolean'
         ? rawPublished.store
-        : publishTarget === 'store'
+        : publishTarget === 'social_store'
           ? legacyDone
           : false;
 

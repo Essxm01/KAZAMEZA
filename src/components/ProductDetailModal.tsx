@@ -373,10 +373,10 @@ export function ProductDetailModal({
           <div className="bento-card rounded-[22px] p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               <span className="text-xs font-extrabold text-slate-500 shrink-0">مكان النشر:</span>
-              <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]">
+              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]">
                 {PUBLISH_TARGETS.map((target) => {
                   const isActive = product.publishTarget === target.key;
-                  const Icon = target.key === 'social' ? Share2 : Store;
+                  const Icon = target.key === 'social_store' ? Store : Share2;
                   return (
                     <button
                       key={target.key}
@@ -391,7 +391,7 @@ export function ProductDetailModal({
                           });
                         }
                       }}
-                      className={`py-1.5 px-2.5 rounded-[10px] text-[11px] font-extrabold transition-all inline-flex items-center justify-center gap-1 disabled:opacity-70 ${
+                      className={`py-1.5 px-3 rounded-[10px] text-[11px] font-extrabold transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-70 ${
                         isActive
                           ? target.activeTabClass
                           : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
@@ -407,35 +407,33 @@ export function ProductDetailModal({
 
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-extrabold text-slate-500 shrink-0">حالة التنفيذ:</span>
-              {product.publishTarget !== 'store' && (
-                <button
-                  type="button"
-                  disabled={updatingPublish}
-                  onClick={() =>
-                    void handlePublishPatch({
-                      publishTarget: product.publishTarget,
-                      socialPublished: !product.socialPublished,
-                      storePublished: product.storePublished,
-                    })
-                  }
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all disabled:opacity-60 ${
-                    product.socialPublished
-                      ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
-                      : 'bg-[#F3F4F6] hover:bg-emerald-50 border-slate-200 text-slate-700 hover:text-emerald-700'
-                  }`}
-                >
-                  {updatingPublish ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : product.socialPublished ? (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <Circle className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                  <span>{product.socialPublished ? 'تم النشر سوشيال' : 'تعليم منشور سوشيال'}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={updatingPublish}
+                onClick={() =>
+                  void handlePublishPatch({
+                    publishTarget: product.publishTarget,
+                    socialPublished: !product.socialPublished,
+                    storePublished: product.storePublished,
+                  })
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-all disabled:opacity-60 ${
+                  product.socialPublished
+                    ? 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white shadow-xs'
+                    : 'bg-[#F3F4F6] hover:bg-emerald-50 border-slate-200 text-slate-700 hover:text-emerald-700'
+                }`}
+              >
+                {updatingPublish ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : product.socialPublished ? (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Circle className="w-3.5 h-3.5 text-slate-400" />
+                )}
+                <span>{product.socialPublished ? 'تم النشر سوشيال' : 'تعليم منشور سوشيال'}</span>
+              </button>
 
-              {product.publishTarget !== 'social' && (
+              {product.publishTarget === 'social_store' && (
                 <button
                   type="button"
                   disabled={updatingPublish}
