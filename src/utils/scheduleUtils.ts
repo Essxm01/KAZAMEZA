@@ -123,6 +123,69 @@ export interface SchedulePreset {
   value: string;
 }
 
+export interface ScheduleTimeSlot {
+  timeKey: string;
+  label: string;
+  tag: string;
+  value: string;
+  isPast: boolean;
+}
+
+export interface ScheduleDayGroup {
+  dateKey: string;
+  shortLabel: string;
+  weekday: string;
+  dayNumberAr: string;
+  slots: ScheduleTimeSlot[];
+}
+
+const META_ACTIVE_SLOTS = [
+  { hour: 14, minute: 0, timeKey: '14:00', label: '٢:٠٠ م', tag: 'بديل نهاري' },
+  { hour: 22, minute: 0, timeKey: '22:00', label: '١٠:٠٠ م', tag: 'ذروة Meta' },
+  { hour: 23, minute: 0, timeKey: '23:00', label: '١١:٠٠ م', tag: 'أعلى ذروة' },
+] as const;
+
+export function getEgyptScheduleDays(
+  daysCount = 5,
+  now: Date = new Date(),
+): ScheduleDayGroup[] {
+  const cairo = getCairoNowParts(now);
+  const nowMinutes = cairo.hour * 60 + cairo.minute;
+  const groups: ScheduleDayGroup[] = [];
+
+  for (let offset = 0; offset < daysCount; offset += 1) {
+    const d = addCalendarDays(cairo.year, cairo.month, cairo.day, offset);
+    const utcDate = new Date(Date.UTC(d.year, d.month - 1, d.day));
+    const weekday = ARABIC_WEEKDAYS[utcDate.getUTCDay()] ?? '';
+    const dayNumberAr = d.day.toLocaleString('ar-EG');
+    const dateKey = `${d.year}-${pad2(d.month)}-${pad2(d.day)}`;
+
+    const shortLabel =
+      offset === 0
+        ? `اليوم (${weekday})`
+        : offset === 1
+          ? `غداً (${weekday})`
+          : `${weekday} ${dayNumberAr}`;
+
+    const slots: ScheduleTimeSlot[] = META_ACTIVE_SLOTS.map((slot) => {
+      const slotMinutes = slot.hour * 60 + slot.minute;
+      // Meta requires scheduling at least 20 minutes in the future
+      const isPast = offset === 0 && slotMinutes <= nowMinutes + 25;
+      return {
+        timeKey: slot.timeKey,
+        label: slot.label,
+        tag: slot.tag,
+        value: toDateTimeLocalString(d.year, d.month, d.day, slot.hour, slot.minute),
+        isPast,
+      };
+    });
+
+    groups.push({ dateKey, shortLabel, weekday, dayNumberAr, slots });
+  }
+
+  return groups;
+}
+
 export function getEgyptSchedulePresets(now: Date = new Date()): SchedulePreset[] {
   const cairo = getCairoNowParts(now);
   const nowMinutes = cairo.hour * 60 + cairo.minute;

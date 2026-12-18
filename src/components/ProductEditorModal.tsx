@@ -27,7 +27,7 @@ import type {
 } from '../types';
 import {
   formatArabicSchedule,
-  getEgyptSchedulePresets,
+  getEgyptScheduleDays,
   isScheduledInPast,
   normalizeScheduledAt,
 } from '../utils/scheduleUtils';
@@ -120,7 +120,36 @@ export function ProductEditorModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sessionUploadedPathsRef = useRef<Set<string>>(new Set());
 
-  const schedulePresets = useMemo(() => getEgyptSchedulePresets(), []);
+  const scheduleDays = useMemo(() => getEgyptScheduleDays(5), []);
+  const [selectedScheduleDate, setSelectedScheduleDate] = useState<string>(() => {
+    const norm = normalizeScheduledAt(initialProduct?.scheduledAt ?? '');
+    if (norm) {
+      const datePart = norm.slice(0, 10);
+      if (scheduleDays.some((d) => d.dateKey === datePart)) return datePart;
+    }
+    const firstWithSlots = scheduleDays.find((d) => d.slots.some((s) => !s.isPast));
+    return firstWithSlots?.dateKey ?? scheduleDays[0]?.dateKey ?? '';
+  });
+  const activeScheduleDay =
+    scheduleDays.find((d) => d.dateKey === selectedScheduleDate) ?? scheduleDays[0];
+
+  const handleSelectScheduleDay = (dateKey: string) => {
+    setSelectedScheduleDate(dateKey);
+    const dayGroup = scheduleDays.find((d) => d.dateKey === dateKey);
+    if (!dayGroup) return;
+    const currentTime = normalizeScheduledAt(scheduledAt)?.slice(11, 16);
+    const matchingSlot = currentTime
+      ? dayGroup.slots.find((s) => s.timeKey === currentTime && !s.isPast)
+      : undefined;
+    const preferredSlot =
+      matchingSlot ??
+      dayGroup.slots.find((s) => s.timeKey === '22:00' && !s.isPast) ??
+      dayGroup.slots.find((s) => !s.isPast);
+    if (preferredSlot) {
+      setScheduledAt(preferredSlot.value);
+    }
+  };
+
   const scheduleInPast = Boolean(scheduledAt && isScheduledInPast(scheduledAt));
   const formattedSchedule = formatArabicSchedule(scheduledAt || null);
 
@@ -672,30 +701,67 @@ export function ProductEditorModal({
                   }`}
                 />
 
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <p className="text-[11px] font-medium text-stone-500">
-                    أوقات النشاط الفعلية لجمهور Kazameza2020 من Meta: الذروة ١٠–١١ مساءً • بديل نهاري ٢:٠٠ ظهراً
+                    اختر اليوم من أقرب ٥ أيام ثم اختر وقت الذروة الفعلي لجمهور Kazameza2020 من Meta:
                   </p>
+
+                  {/* 5 Upcoming Days */}
                   <div className="flex flex-wrap gap-1.5">
-                    {schedulePresets.map((preset) => {
-                      const isPicked = scheduledAt === preset.value;
+                    {scheduleDays.map((day) => {
+                      const isDayActive = activeScheduleDay?.dateKey === day.dateKey;
+                      const isDayPickedInValue = scheduledAt.startsWith(day.dateKey);
+                      const allPast = day.slots.every((s) => s.isPast);
                       return (
                         <button
-                          key={preset.id}
+                          key={day.dateKey}
                           type="button"
-                          title={`${preset.label} — ${preset.sublabel}`}
-                          onClick={() => setScheduledAt(preset.value)}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
-                            isPicked
+                          disabled={allPast}
+                          onClick={() => handleSelectScheduleDay(day.dateKey)}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                            isDayActive
                               ? 'bg-[#18181B] border-[#18181B] text-white'
-                              : 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
+                              : isDayPickedInValue
+                                ? 'bg-stone-200 border-stone-300 text-zinc-900'
+                                : 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
                           }`}
                         >
-                          {preset.label}
+                          {day.shortLabel}
                         </button>
                       );
                     })}
                   </div>
+
+                  {/* 3 Real Meta Active Time Slots for Selected Day */}
+                  {activeScheduleDay && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {activeScheduleDay.slots.map((slot) => {
+                        const isPicked = scheduledAt === slot.value;
+                        return (
+                          <button
+                            key={slot.value}
+                            type="button"
+                            disabled={slot.isPast}
+                            onClick={() => setScheduledAt(slot.value)}
+                            className={`px-2.5 py-2 rounded-xl border text-center transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                              isPicked
+                                ? 'bg-[#18181B] border-[#18181B] text-white'
+                                : 'bg-white hover:bg-stone-50 border-stone-200 text-zinc-900'
+                            }`}
+                          >
+                            <span className="block text-xs font-extrabold">{slot.label}</span>
+                            <span
+                              className={`block text-[10px] font-semibold mt-0.5 ${
+                                isPicked ? 'text-stone-300' : 'text-stone-500'
+                              }`}
+                            >
+                              {slot.isPast ? 'فات الوقت' : slot.tag}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {formattedSchedule && (
