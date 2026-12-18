@@ -127,51 +127,59 @@ export interface SchedulePreset {
 
 export function getEgyptSchedulePresets(now: Date = new Date()): SchedulePreset[] {
   const cairo = getCairoNowParts(now);
+  const nowMinutes = cairo.hour * 60 + cairo.minute;
 
-  // 1. Evening peak (8:30 PM): today if before 8:00 PM Cairo time, else tomorrow
-  const eveningPeakDayOffset = cairo.hour < 20 ? 0 : 1;
-  const eveningPeakDate = addCalendarDays(cairo.year, cairo.month, cairo.day, eveningPeakDayOffset);
+  // Real Meta Business Suite Active Times for Kazameza2020 / kazameza2020_
+  // 1. Peak 10:00 PM (today if <= 21:30, else tomorrow)
+  const peak10Offset = nowMinutes > 21 * 60 + 30 ? 1 : 0;
+  const peak10Date = addCalendarDays(cairo.year, cairo.month, cairo.day, peak10Offset);
 
-  // 2. Tomorrow 2:30 PM
-  const tomorrow = addCalendarDays(cairo.year, cairo.month, cairo.day, 1);
+  // 2. Top Peak 11:00 PM (today if <= 22:30, else tomorrow)
+  const peak11Offset = nowMinutes > 22 * 60 + 30 ? 1 : 0;
+  const peak11Date = addCalendarDays(cairo.year, cairo.month, cairo.day, peak11Offset);
 
-  // 3. Upcoming Friday 4:00 PM
-  let daysUntilFriday = (5 - cairo.weekdayIndex + 7) % 7;
-  if (daysUntilFriday === 0 && (cairo.hour > 15 || (cairo.hour === 15 && cairo.minute >= 30))) {
-    daysUntilFriday = 7;
-  }
-  const fridayDate = addCalendarDays(cairo.year, cairo.month, cairo.day, daysUntilFriday);
+  // 3. Next day 10:00 PM (avoid duplicating preset 1: if preset 1 is tomorrow, shift to day after tomorrow)
+  const next10Offset = peak10Offset === 0 ? 1 : 2;
+  const next10Date = addCalendarDays(cairo.year, cairo.month, cairo.day, next10Offset);
+
+  // 4. Next day 11:00 PM (avoid duplicating preset 2: if preset 2 is tomorrow, shift to day after tomorrow)
+  const next11Offset = peak11Offset === 0 ? 1 : 2;
+  const next11Date = addCalendarDays(cairo.year, cairo.month, cairo.day, next11Offset);
+
+  // 5. Daytime alternative 2:00 PM (today if <= 13:30, else tomorrow)
+  const noonOffset = nowMinutes > 13 * 60 + 30 ? 1 : 0;
+  const noonDate = addCalendarDays(cairo.year, cairo.month, cairo.day, noonOffset);
 
   return [
     {
-      id: 'evening-peak',
-      label: 'ذروة المساء (٨:٣٠ م)',
-      sublabel: eveningPeakDayOffset === 0 ? 'اليوم' : 'غداً',
-      value: toDateTimeLocalString(
-        eveningPeakDate.year,
-        eveningPeakDate.month,
-        eveningPeakDate.day,
-        20,
-        30,
-      ),
+      id: 'meta-peak-10pm',
+      label: 'ذروة Meta (١٠:٠٠ م)',
+      sublabel: peak10Offset === 0 ? 'اليوم' : 'غداً',
+      value: toDateTimeLocalString(peak10Date.year, peak10Date.month, peak10Date.day, 22, 0),
     },
     {
-      id: 'tomorrow-afternoon',
-      label: 'غداً ٢:٣٠ ظ',
-      sublabel: 'فترة إضافية',
-      value: toDateTimeLocalString(tomorrow.year, tomorrow.month, tomorrow.day, 14, 30),
+      id: 'meta-top-peak-11pm',
+      label: 'أعلى ذروة (١١:٠٠ م)',
+      sublabel: peak11Offset === 0 ? 'اليوم' : 'غداً',
+      value: toDateTimeLocalString(peak11Date.year, peak11Date.month, peak11Date.day, 23, 0),
     },
     {
-      id: 'tomorrow-evening',
-      label: 'غداً ٨:٣٠ م',
-      sublabel: 'ذروة المساء',
-      value: toDateTimeLocalString(tomorrow.year, tomorrow.month, tomorrow.day, 20, 30),
+      id: 'meta-next-10pm',
+      label: next10Offset === 1 ? 'غداً ١٠:٠٠ م' : 'بعد غدٍ ١٠:٠٠ م',
+      sublabel: 'ذروة Meta',
+      value: toDateTimeLocalString(next10Date.year, next10Date.month, next10Date.day, 22, 0),
     },
     {
-      id: 'next-friday',
-      label: 'الجمعة ٤:٠٠ عصراً',
-      sublabel: daysUntilFriday === 0 ? 'اليوم' : 'الجمعة القادمة',
-      value: toDateTimeLocalString(fridayDate.year, fridayDate.month, fridayDate.day, 16, 0),
+      id: 'meta-next-11pm',
+      label: next11Offset === 1 ? 'غداً ١١:٠٠ م' : 'بعد غدٍ ١١:٠٠ م',
+      sublabel: 'أعلى ذروة',
+      value: toDateTimeLocalString(next11Date.year, next11Date.month, next11Date.day, 23, 0),
+    },
+    {
+      id: 'meta-noon-2pm',
+      label: 'فترة الظهر (٢:٠٠ م)',
+      sublabel: noonOffset === 0 ? 'اليوم' : 'غداً',
+      value: toDateTimeLocalString(noonDate.year, noonDate.month, noonDate.day, 14, 0),
     },
   ];
 }

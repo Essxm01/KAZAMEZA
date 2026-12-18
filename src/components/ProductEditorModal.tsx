@@ -623,24 +623,30 @@ export function ProductEditorModal({
                   }`}
                 />
 
-                <div className="flex flex-wrap gap-1.5">
-                  {schedulePresets.map((preset) => {
-                    const isPicked = scheduledAt === preset.value;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setScheduledAt(preset.value)}
-                        className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
-                          isPicked
-                            ? 'bg-[#18181B] border-[#18181B] text-white'
-                            : 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-medium text-stone-500">
+                    أوقات النشاط الفعلية لجمهور Kazameza2020 من Meta: الذروة ١٠–١١ مساءً • بديل نهاري ٢:٠٠ ظهراً
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {schedulePresets.map((preset) => {
+                      const isPicked = scheduledAt === preset.value;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={`${preset.label} — ${preset.sublabel}`}
+                          onClick={() => setScheduledAt(preset.value)}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                            isPicked
+                              ? 'bg-[#18181B] border-[#18181B] text-white'
+                              : 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {formattedSchedule && (
