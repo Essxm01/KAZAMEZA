@@ -1,34 +1,28 @@
 import {
   AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Cloud,
   Edit3,
   ExternalLink,
-  HardDrive,
+  Link2,
   Loader2,
   LogOut,
   Package,
   Plus,
   Search,
-  Send,
   Settings,
-  Share2,
-  Store,
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
 import { BrandLogo } from './components/BrandLogo';
 import { PlatformIcon } from './components/PlatformIcon';
 import { PlatformLinksModal } from './components/PlatformLinksModal';
 import { ProductCard, type PublishStatePatch } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
-import { ProductEditorModal } from './components/ProductEditorModal';
+import { type EditorTab, ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StorageUsageBar } from './components/StorageUsageBar';
-import { PLATFORMS, PUBLISH_TARGETS } from './constants/platforms';
+import { PLATFORMS } from './constants/platforms';
 import {
   archiveProductImages,
   cancelMetaPublishRequest,
@@ -61,6 +55,8 @@ import type {
 } from './types';
 import { validateProductForMeta } from './utils/scheduleUtils';
 
+type StatusFilter = 'all' | 'draft' | 'meta_pending' | 'completed';
+
 export function App() {
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(() => loadCloudSettings());
 
@@ -76,26 +72,41 @@ export function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [publishFilter, setPublishFilter] = useState<'all' | 'pending' | 'published'>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
-  const [metaPendingOnly, setMetaPendingOnly] = useState(false);
 
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null | undefined>(undefined);
+  const [editorInitialTab, setEditorInitialTab] = useState<EditorTab>('basics');
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
+  const [linksPopoverOpen, setLinksPopoverOpen] = useState(false);
+
+  const linksPopoverRef = useRef<HTMLDivElement>(null);
 
   const cloudMode = isCloudConfigured(cloudSettings);
   const needsAuth = cloudMode && cloudSettings.requireAuth && !userEmail;
 
-  const refreshStorageUsage = useCallback(async (settingsOverride?: CloudSettings) => {
-    const targetSettings = settingsOverride ?? cloudSettings;
-    const usage = await fetchCloudStorageUsage(targetSettings);
-    setStorageUsage(usage);
-  }, [cloudSettings]);
+  const openEditor = useCallback(
+    (product: Product | null, tab: EditorTab = 'basics', notice: string | null = null) => {
+      setEditorInitialTab(tab);
+      setEditorNotice(notice);
+      setEditingProduct(product);
+    },
+    [],
+  );
+
+  const refreshStorageUsage = useCallback(
+    async (settingsOverride?: CloudSettings) => {
+      const targetSettings = settingsOverride ?? cloudSettings;
+      const usage = await fetchCloudStorageUsage(targetSettings);
+      setStorageUsage(usage);
+    },
+    [cloudSettings],
+  );
 
   const loadWorkspace = useCallback(async (settings: CloudSettings) => {
     setLoading(true);
@@ -198,54 +209,68 @@ export function App() {
   useEffect(() => {
     if (!deletingProduct) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !deleteLoading) {
-        setDeletingProduct(null);
-      }
+      if (e.key === 'Escape' && !deleteLoading) setDeletingProduct(null);
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [deletingProduct, deleteLoading]);
+
+  useEffect(() => {
+    if (!linksPopoverOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (linksPopoverRef.current && !linksPopoverRef.current.contains(e.target as Node)) {
+        setLinksPopoverOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLinksPopoverOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [linksPopoverOpen]);
 
   const activeProduct = useMemo(
     () => products.find((p) => p.id === activeProductId) ?? null,
     [products, activeProductId],
   );
 
-  const publishedCount = useMemo(
-    () => products.filter((p) => p.isPublished).length,
-    [products],
-  );
-  const pendingCount = products.length - publishedCount;
-  const progressPercent = products.length > 0 ? Math.round((publishedCount / products.length) * 100) : 0;
-
-  const targetCounts = useMemo(
-    () => ({
-      social_store: products.filter((p) => p.publishTarget === 'social_store').length,
-      social: products.filter((p) => p.publishTarget === 'social').length,
-    }),
-    [products],
-  );
-
-  const metaPendingCount = useMemo(
-    () =>
-      products.filter(
-        (p) => !p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval'),
-      ).length,
-    [products],
-  );
+  const counts = useMemo(() => {
+    let completed = 0;
+    let metaPending = 0;
+    let draft = 0;
+    for (const p of products) {
+      if (p.isPublished) {
+        completed += 1;
+      } else if (!p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval')) {
+        metaPending += 1;
+      } else {
+        draft += 1;
+      }
+    }
+    return { all: products.length, draft, metaPending, completed };
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
-      if (publishFilter === 'published' && !p.isPublished) return false;
-      if (publishFilter === 'pending' && p.isPublished) return false;
-      if (targetFilter !== 'all' && p.publishTarget !== targetFilter) return false;
+      if (statusFilter === 'completed' && !p.isPublished) return false;
       if (
-        metaPendingOnly &&
-        (p.socialPublished || (p.metaStatus !== 'ready' && p.metaStatus !== 'awaiting_approval'))
+        statusFilter === 'meta_pending' &&
+        (p.isPublished || p.socialPublished || (p.metaStatus !== 'ready' && p.metaStatus !== 'awaiting_approval'))
       ) {
         return false;
       }
+      if (
+        statusFilter === 'draft' &&
+        (p.isPublished || (!p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval')))
+      ) {
+        return false;
+      }
+      if (targetFilter !== 'all' && p.publishTarget !== targetFilter) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -253,7 +278,7 @@ export function App() {
         PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q))
       );
     });
-  }, [products, searchQuery, publishFilter, targetFilter, metaPendingOnly]);
+  }, [products, searchQuery, statusFilter, targetFilter]);
 
   const handleSaveProduct = async (draft: ProductDraft, existingId?: string) => {
     setEditorNotice(null);
@@ -263,7 +288,6 @@ export function App() {
     } else {
       const created = await createProduct(draft, cloudSettings);
       setProducts((prev) => [created, ...prev]);
-      setActiveProductId(created.id);
     }
     void refreshStorageUsage();
   };
@@ -299,11 +323,14 @@ export function App() {
     setError(null);
     setNoticeBanner(null);
 
-    const { errors, warnings } = validateProductForMeta(product);
+    const { errors, warnings, firstMissingTab } = validateProductForMeta(product);
     if (errors.length > 0) {
       setActiveProductId(null);
-      setEditorNotice(`قبل إرسال «${product.name}» للنشر على Meta يلزم: ${errors.join(' • ')}`);
-      setEditingProduct(product);
+      openEditor(
+        product,
+        firstMissingTab ?? 'basics',
+        `قبل إرسال «${product.name}» للنشر يلزم: ${errors.join(' • ')}`,
+      );
       return;
     }
 
@@ -358,8 +385,8 @@ export function App() {
         type: 'info',
         text:
           archivedCount > 0 && savedText
-            ? `تم تخفيف صور الأرشيف للمنتج «${product.name}» بنجاح وتوفير ${savedText} من مساحة Supabase.`
-            : `تم تأكيد أرشفة صور المنتج «${product.name}» بنجاح (الصور خفيفة بالفعل).`,
+            ? `تم تخفيف صور الأرشيف للمنتج «${product.name}» وتوفير ${savedText} من مساحة Supabase.`
+            : `تم تأكيد أرشفة صور المنتج «${product.name}» بنجاح.`,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تخفيف صور الأرشيف.');
@@ -436,41 +463,125 @@ export function App() {
     );
   }
 
+  const statusTabs: { key: StatusFilter; label: string; count: number }[] = [
+    { key: 'all', label: 'الكل', count: counts.all },
+    { key: 'draft', label: 'قيد التجهيز', count: counts.draft },
+    { key: 'meta_pending', label: 'بانتظار Meta', count: counts.metaPending },
+    { key: 'completed', label: 'مكتمل', count: counts.completed },
+  ];
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F4F6] text-slate-900">
-      {/* Compact Single Top Header (Light Mode Only) */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-black/5">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-2.5 flex items-center justify-between gap-2">
-          {/* Kitchenware & Bridal Brand Logo */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#FF5E00] to-[#EE3B00] text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] shrink-0">
-              <BrandLogo className="w-5 h-5 sm:w-6 sm:h-6" />
+    <div className="min-h-screen flex flex-col bg-[#F7F7F5] text-[#18181B]">
+      {/* 1. Clean Single-Line Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xl border-b border-stone-200/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          {/* Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#EA580C] text-white flex items-center justify-center shrink-0 shadow-2xs">
+              <BrandLogo className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h1 dir="auto" className="text-[13px] sm:text-base font-black text-slate-900 leading-tight truncate text-right">
+              <h1 dir="auto" className="text-sm sm:text-base font-black text-zinc-900 leading-tight truncate text-right">
                 {cloudSettings.workspaceName}
               </h1>
-              <p className="hidden sm:block text-[11px] text-slate-500">
-                مستودع تسويق أدوات المطبخ والرفايع وتجهيز العرايس — إنستجرام وفيسبوك
+              <p className="hidden sm:block text-[11px] text-stone-500">
+                مركز تجهيز منتجات السوشيال والمتجر
               </p>
             </div>
           </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Left Controls */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Calm Supabase Storage Pill */}
+            {cloudMode && (
+              <div className="hidden md:block">
+                <StorageUsageBar usage={storageUsage} variant="pill" />
+              </div>
+            )}
+
+            {/* Quick Social Links Popover */}
+            <div ref={linksPopoverRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setLinksPopoverOpen((prev) => !prev)}
+                title="روابط صفحات فيسبوك وإنستجرام"
+                aria-expanded={linksPopoverOpen}
+                className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border border-stone-200/80 bg-white hover:bg-stone-50 text-stone-600 hover:text-zinc-900 text-xs font-bold transition-colors"
+              >
+                <Link2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                <span className="hidden sm:inline">الصفحات</span>
+              </button>
+
+              {linksPopoverOpen && (
+                <div className="absolute left-0 top-full mt-2 w-60 rounded-2xl bg-white border border-stone-200/90 shadow-xl p-2 z-40 space-y-1">
+                  <div className="px-2.5 py-1.5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-stone-400">صفحاتنا السريعة</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLinksPopoverOpen(false);
+                        setLinksOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#EA580C] hover:underline"
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>تعديل</span>
+                    </button>
+                  </div>
+
+                  {PLATFORMS.map((platform) => {
+                    const rawLink = cloudSettings.platformLinks[platform.key]?.trim() || '';
+                    const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
+                    if (pageUrl) {
+                      return (
+                        <a
+                          key={platform.key}
+                          href={pageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setLinksPopoverOpen(false)}
+                          className="w-full px-2.5 py-2 rounded-xl hover:bg-stone-50 flex items-center justify-between gap-2 text-xs font-bold text-zinc-800 transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <PlatformIcon platform={platform.key} className="w-4 h-4 text-stone-500" />
+                            <span>{platform.label}</span>
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5 text-stone-400" />
+                        </a>
+                      );
+                    }
+                    return (
+                      <button
+                        key={platform.key}
+                        type="button"
+                        onClick={() => {
+                          setLinksPopoverOpen(false);
+                          setLinksOpen(true);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-xl hover:bg-stone-50 flex items-center justify-between gap-2 text-xs font-semibold text-stone-500 transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <PlatformIcon platform={platform.key} className="w-4 h-4 text-stone-400" />
+                          <span>إضافة رابط {platform.label}</span>
+                        </span>
+                        <Plus className="w-3.5 h-3.5 text-stone-400" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Settings Button */}
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
               title="الإعدادات والمزامنة والنسخ الاحتياطي"
-              className={`inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl text-xs font-bold border transition-colors ${
-                cloudMode
-                  ? 'bg-emerald-50/90 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                  : 'bg-[#F3F4F6] border-transparent text-slate-700 hover:bg-slate-200/80'
-              }`}
+              className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-xl border border-stone-200/80 bg-white hover:bg-stone-50 text-stone-600 hover:text-zinc-900 text-xs font-bold transition-colors"
             >
-              {cloudMode ? <Cloud className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <HardDrive className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
+              {cloudMode && <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />}
               <span className="hidden sm:inline">{cloudMode ? 'متزامن' : 'الإعدادات'}</span>
-              <Settings className="hidden sm:inline w-3.5 h-3.5 opacity-75" />
+              <Settings className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             </button>
 
             {userEmail && (
@@ -479,272 +590,123 @@ export function App() {
                 onClick={() => void handleSignOut()}
                 title={`تسجيل الخروج (${userEmail})`}
                 aria-label="تسجيل الخروج"
-                className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
+                className="p-2 rounded-xl border border-stone-200/80 bg-white hover:bg-rose-50 text-stone-500 hover:text-rose-600 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>
             )}
 
+            {/* Single Prominent Brand CTA */}
             <button
               type="button"
-              onClick={() => {
-                setEditorNotice(null);
-                setEditingProduct(null);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-l from-[#FF5500] to-[#F43F00] hover:from-[#EB4E00] hover:to-[#DC3800] active:scale-[0.98] text-white text-xs sm:text-sm font-extrabold shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] transition-all"
+              onClick={() => openEditor(null, 'basics')}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold shadow-xs transition-all"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">إضافة منتج</span>
+              <span className="hidden sm:inline">منتج جديد</span>
               <span className="sm:hidden">جديد</span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main Single-Page Workspace */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-3 sm:py-4 space-y-3 sm:space-y-4">
-        {/* Compact Bento Row: Search+Filter (Right) | Quick Pages (Middle) | Orange Summary (Left) */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-stretch">
-          {/* Tile 1 (Right in RTL): Search & 3 Filter Tabs */}
-          <div className="lg:col-span-5 bento-card rounded-[20px] sm:rounded-[22px] p-2.5 sm:p-3 flex flex-col justify-between gap-2">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ابحث باسم المنتج أو النص..."
-                className="w-full rounded-xl bg-[#F6F7F9] focus:bg-white border border-transparent focus:border-[#FF4D00] pr-9 pl-8 py-1.5 text-base sm:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors"
-              />
-              {searchQuery && (
+      {/* Main Workspace */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+        {/* 2. Single Clean Search & Filter Row */}
+        <section className="bg-white rounded-2xl border border-stone-200/80 p-2.5 flex flex-col lg:flex-row lg:items-center gap-2.5 shadow-[0_1px_2px_rgba(24,24,27,0.03)]">
+          {/* Search Input */}
+          <div className="relative lg:w-72 shrink-0">
+            <Search className="w-4 h-4 text-stone-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="ابحث باسم المنتج أو النص..."
+              className="w-full rounded-xl bg-stone-50 focus:bg-white border border-stone-200/70 focus:border-zinc-900 pr-9 pl-8 py-2 text-sm sm:text-xs text-zinc-900 placeholder:text-stone-400 focus:outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="مسح البحث"
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-1 rounded-full bg-stone-200/80 text-stone-600"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          {/* Status Tabs */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 overflow-x-auto custom-scrollbar">
+            {statusTabs.map((tab) => {
+              const isActive = statusFilter === tab.key;
+              return (
                 <button
+                  key={tab.key}
                   type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="مسح البحث"
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1 rounded-full bg-slate-200/80 text-slate-600"
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`py-1.5 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all inline-flex items-center gap-1.5 ${
+                    isActive
+                      ? 'bg-white text-zinc-900 shadow-2xs'
+                      : 'text-stone-600 hover:text-zinc-900'
+                  }`}
                 >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-3 gap-1 p-0.5 rounded-xl bg-[#F3F4F6]">
-              <button
-                type="button"
-                onClick={() => setPublishFilter('all')}
-                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
-                  publishFilter === 'all'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                الكل ({products.length.toLocaleString('ar-EG')})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPublishFilter('pending')}
-                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
-                  publishFilter === 'pending'
-                    ? 'bg-[#FF4D00] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                لم يُنشر ({pendingCount.toLocaleString('ar-EG')})
-              </button>
-              <button
-                type="button"
-                onClick={() => setPublishFilter('published')}
-                className={`py-1.5 px-2 rounded-[10px] text-[11px] font-extrabold transition-all ${
-                  publishFilter === 'published'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-emerald-700 hover:bg-emerald-50/70'
-                }`}
-              >
-                تم النشر ({publishedCount.toLocaleString('ar-EG')})
-              </button>
-            </div>
-
-            {/* Destination Filter Pills */}
-            <div className="flex items-center gap-1 flex-wrap pt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setTargetFilter('all');
-                  setMetaPendingOnly(false);
-                }}
-                className={`py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
-                  targetFilter === 'all' && !metaPendingOnly
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-[#F3F4F6] text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                كل الأماكن
-              </button>
-              {PUBLISH_TARGETS.map((target) => {
-                const active = targetFilter === target.key;
-                const count = targetCounts[target.key];
-                const Icon = target.key === 'social_store' ? Store : Share2;
-                return (
-                  <button
-                    key={target.key}
-                    type="button"
-                    onClick={() => setTargetFilter(active ? 'all' : target.key)}
-                    className={`inline-flex items-center gap-1 py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
-                      active
-                        ? target.activeTabClass
-                        : 'bg-[#F3F4F6] text-slate-600 hover:text-slate-900'
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[11px] tabular-nums ${
+                      isActive ? 'text-stone-500' : 'text-stone-400'
                     }`}
                   >
-                    <Icon className="w-3 h-3" />
-                    <span>
-                      {target.shortLabel} ({count.toLocaleString('ar-EG')})
-                    </span>
-                  </button>
-                );
-              })}
-              {(metaPendingCount > 0 || metaPendingOnly) && (
-                <button
-                  type="button"
-                  onClick={() => setMetaPendingOnly((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
-                    metaPendingOnly
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                  }`}
-                >
-                  <Send className="w-3 h-3" />
-                  <span>قيد Meta ({metaPendingCount.toLocaleString('ar-EG')})</span>
+                    {tab.count.toLocaleString('ar-EG')}
+                  </span>
                 </button>
-              )}
-            </div>
+              );
+            })}
           </div>
 
-          {/* Tile 2 (Middle): Direct Quick Social Pages */}
-          <div className="lg:col-span-3 bento-card rounded-[20px] sm:rounded-[22px] p-2.5 sm:p-3 flex flex-col justify-between gap-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-extrabold text-slate-500">
-                صفحاتك السريعة
-              </span>
-              <button
-                type="button"
-                onClick={() => setLinksOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D00] hover:underline"
-              >
-                <Edit3 className="w-3 h-3" />
-                <span>تعديل الروابط</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {PLATFORMS.map((platform) => {
-                const rawLink = cloudSettings.platformLinks[platform.key]?.trim() || '';
-                const pageUrl = rawLink ? normalizeUrl(rawLink) : '';
-
-                if (pageUrl) {
-                  return (
-                    <a
-                      key={platform.key}
-                      href={pageUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={`فتح صفحتك على ${platform.label}`}
-                      className={`px-2.5 py-2 rounded-xl border ${platform.borderAccent} ${platform.softSurfaceClass} hover:shadow-xs transition-all flex items-center justify-between gap-1.5 min-w-0`}
-                    >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-6 h-6 rounded-lg ${platform.iconBgClass} flex items-center justify-center shrink-0`}>
-                          <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="text-xs font-extrabold text-slate-900 truncate">
-                          {platform.label}
-                        </span>
-                      </div>
-                      <ExternalLink className="w-3 h-3 text-slate-400 shrink-0" />
-                    </a>
-                  );
-                }
-
-                return (
-                  <button
-                    key={platform.key}
-                    type="button"
-                    onClick={() => setLinksOpen(true)}
-                    className="px-2.5 py-2 rounded-xl border border-dashed border-slate-200 bg-[#F6F7F9] hover:border-[#FF4D00]/50 transition-colors flex items-center justify-between gap-1.5 text-right min-w-0"
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-6 h-6 rounded-lg bg-slate-200/80 text-slate-500 flex items-center justify-center shrink-0">
-                        <PlatformIcon platform={platform.key} className="w-3.5 h-3.5" />
-                      </span>
-                      <span className="text-xs font-bold text-slate-600 truncate">
-                        {platform.label}
-                      </span>
-                    </div>
-                    <Plus className="w-3 h-3 text-slate-400 shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Tile 3 (Left in RTL): Compact Orange Summary Card */}
-          <div className="lg:col-span-4 rounded-[20px] sm:rounded-[22px] bg-gradient-to-l from-[#FF5500] to-[#ED3900] text-white p-3 sm:p-3.5 shadow-[0_8px_22px_-8px_rgba(255,77,0,0.45)] flex flex-col justify-between gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          {/* Quiet Secondary Destination Filter */}
+          <div className="lg:mr-auto flex items-center gap-1 p-1 rounded-xl bg-stone-100/80 self-start lg:self-auto">
+            {(
+              [
+                { key: 'all', label: 'الكل' },
+                { key: 'social_store', label: 'سوشيال + المتجر' },
+                { key: 'social', label: 'سوشيال فقط' },
+              ] as const
+            ).map((opt) => {
+              const active = targetFilter === opt.key;
+              return (
                 <button
+                  key={opt.key}
                   type="button"
-                  onClick={() => setPublishFilter(publishFilter === 'pending' ? 'all' : 'pending')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors ${
-                    publishFilter === 'pending'
-                      ? 'bg-white text-[#FF4D00]'
-                      : 'bg-white/15 hover:bg-white/25 text-white'
+                  onClick={() => setTargetFilter(opt.key)}
+                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
+                    active
+                      ? 'bg-[#18181B] text-white'
+                      : 'text-stone-600 hover:text-zinc-900'
                   }`}
                 >
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>بانتظار النشر: {pendingCount.toLocaleString('ar-EG')}</span>
+                  {opt.label}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPublishFilter(publishFilter === 'published' ? 'all' : 'published')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-extrabold transition-colors ${
-                    publishFilter === 'published'
-                      ? 'bg-white text-emerald-700'
-                      : 'bg-white/15 hover:bg-white/25 text-white'
-                  }`}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>تم النشر: {publishedCount.toLocaleString('ar-EG')}</span>
-                </button>
-              </div>
-
-              <span dir="ltr" className="text-xs font-black text-white/95 tabular-nums shrink-0">
-                {progressPercent}%
-              </span>
-            </div>
-
-            <div className="w-full h-1.5 rounded-full bg-white/25 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-white transition-all duration-500"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-
-            {cloudMode && <StorageUsageBar usage={storageUsage} compact tone="orange" />}
+              );
+            })}
           </div>
         </section>
 
+        {/* Storage Danger Alert (>85%) */}
         {storageUsage && storageUsage.percent > 85 && (
-          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-bold flex items-center gap-2.5">
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>
               تحذير مساحة التخزين: تم استهلاك {storageUsage.totalMB.toFixed(2)} MB من أصل{' '}
-              {storageUsage.limitMB} MB ({Math.round(storageUsage.percent)}%) في باقة Supabase المجانية. يُنصح بحذف صور المنتجات القديمة المنتهية.
+              {storageUsage.limitMB} MB ({Math.round(storageUsage.percent)}%) في باقة Supabase المجانية — يمكنك تخفيف صور المنتجات المكتملة للأرشيف.
             </span>
           </div>
         )}
 
+        {/* Friendly Notice Banner */}
         {noticeBanner && (
           <div
-            className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 ${
+            className={`px-4 py-3 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 ${
               noticeBanner.type === 'warn'
                 ? 'bg-amber-50 border-amber-200 text-amber-900'
                 : 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -763,53 +725,50 @@ export function App() {
         )}
 
         {error && (
-          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
+          <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold">
             {error}
           </div>
         )}
 
-        {/* Products Grid Immediately Visible Above the Fold */}
+        {/* Products Grid */}
         {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center gap-3 text-slate-500">
-            <Loader2 className="w-8 h-8 animate-spin text-[#FF4D00]" />
-            <span className="text-sm font-bold">جاري تحميل منتجاتك...</span>
+          <div className="py-20 flex flex-col items-center justify-center gap-3 text-stone-500">
+            <Loader2 className="w-7 h-7 animate-spin text-[#EA580C]" />
+            <span className="text-sm font-semibold">جاري تحميل منتجاتك...</span>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="bento-card rounded-[24px] border-dashed py-14 px-4 text-center space-y-3">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-orange-50 text-[#FF4D00] flex items-center justify-center">
-              <Package className="w-7 h-7" />
+          <div className="bg-white rounded-2xl border border-dashed border-stone-300 py-16 px-4 text-center space-y-3">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-stone-100 text-stone-500 flex items-center justify-center">
+              <Package className="w-6 h-6" />
             </div>
-            <h3 className="text-base font-extrabold text-slate-900">
+            <h3 className="text-base font-extrabold text-zinc-900">
               {products.length === 0 ? 'لا توجد منتجات بعد' : 'لا توجد منتجات مطابقة'}
             </h3>
-            <p className="text-sm text-slate-500 max-w-md mx-auto">
+            <p className="text-sm text-stone-500 max-w-md mx-auto">
               {products.length === 0
-                ? 'اضغط «إضافة منتج» لرفع الصور وتجهيز محتوى إنستجرام وفيسبوك.'
+                ? 'اضغط «منتج جديد» لرفع الصور وتجهيز بيانات السوشيال والمتجر.'
                 : 'جرّب تغيير الفلتر أو مسح كلمة البحث لعرض منتجاتك.'}
             </p>
             {products.length === 0 && (
               <button
                 type="button"
-                onClick={() => setEditingProduct(null)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-l from-[#FF5500] to-[#F43F00] text-white text-sm font-extrabold shadow-md"
+                onClick={() => openEditor(null, 'basics')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white text-sm font-extrabold shadow-xs"
               >
                 <Plus className="w-4 h-4" />
-                إضافة أول منتج
+                <span>إضافة أول منتج</span>
               </button>
             )}
           </div>
         ) : (
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}
                 product={product}
                 cloudMode={cloudMode}
                 onOpen={(p) => setActiveProductId(p.id)}
-                onEdit={(p) => {
-                  setEditorNotice(null);
-                  setEditingProduct(p);
-                }}
+                onEdit={(p, tab) => openEditor(p, tab ?? 'basics')}
                 onDelete={(p) => setDeletingProduct(p)}
                 onUpdatePublishState={handleUpdatePublishState}
                 onRequestMetaPublish={handleRequestMetaPublish}
@@ -829,11 +788,11 @@ export function App() {
           platformLinks={cloudSettings.platformLinks}
           cloudMode={cloudMode}
           onClose={() => setActiveProductId(null)}
-          onEdit={(p) => {
+          onEdit={(p, tab) => {
             setActiveProductId(null);
-            setEditorNotice(null);
-            setEditingProduct(p);
+            openEditor(p, tab ?? 'basics');
           }}
+          onDelete={(p) => setDeletingProduct(p)}
           onOpenPlatformLinks={() => setLinksOpen(true)}
           onUpdatePublishState={handleUpdatePublishState}
           onRequestMetaPublish={handleRequestMetaPublish}
@@ -842,10 +801,12 @@ export function App() {
         />
       )}
 
-      {/* Product Add/Edit Modal */}
+      {/* Product Add/Edit 3-Step Modal */}
       {editingProduct !== undefined && (
         <ProductEditorModal
+          key={editingProduct ? `${editingProduct.id}-${editorInitialTab}` : `new-${editorInitialTab}`}
           initialProduct={editingProduct}
+          initialTab={editorInitialTab}
           initialNotice={editorNotice}
           cloudSettings={cloudSettings}
           storageUsage={storageUsage}
@@ -886,32 +847,28 @@ export function App() {
           role="dialog"
           aria-modal="true"
           aria-label="تأكيد حذف المنتج"
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget && !deleteLoading) {
-              setDeletingProduct(null);
-            }
+            if (e.target === e.currentTarget && !deleteLoading) setDeletingProduct(null);
           }}
         >
-          <div className="bento-card w-full max-w-md rounded-[28px] p-6 space-y-4 shadow-2xl">
+          <div className="bg-white w-full max-w-md rounded-2xl border border-stone-200/80 p-6 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
-              <h3 className="font-extrabold text-slate-900 text-base">
-                تأكيد حذف المنتج
-              </h3>
+              <h3 className="font-extrabold text-zinc-900 text-base">تأكيد حذف المنتج</h3>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <p className="text-sm text-stone-600 leading-relaxed">
               هل أنت متأكد من حذف المنتج{' '}
-              <strong className="text-slate-900">«{deletingProduct.name}»</strong>؟ لا يمكن التراجع عن هذه الخطوة.
+              <strong className="text-zinc-900">«{deletingProduct.name}»</strong>؟ لا يمكن التراجع عن هذه الخطوة.
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={deleteLoading}
                 onClick={() => setDeletingProduct(null)}
-                className="px-4 py-2.5 rounded-2xl bg-[#F3F4F6] text-slate-700 text-sm font-bold hover:bg-slate-200"
+                className="px-4 py-2 rounded-xl border border-stone-200 bg-white text-stone-700 text-sm font-bold hover:bg-stone-50"
               >
                 إلغاء
               </button>
@@ -919,7 +876,7 @@ export function App() {
                 type="button"
                 disabled={deleteLoading}
                 onClick={() => void handleConfirmDelete()}
-                className="px-5 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-extrabold disabled:opacity-60"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-extrabold disabled:opacity-60"
               >
                 {deleteLoading ? 'جاري الحذف...' : 'نعم، احذف المنتج'}
               </button>

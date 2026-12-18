@@ -207,12 +207,15 @@ export function validateProductForMeta(product: {
 }): {
   errors: string[];
   warnings: string[];
+  firstMissingTab?: 'basics' | 'social' | 'store';
 } {
   const errors: string[] = [];
   const warnings: string[] = [];
+  let firstMissingTab: 'basics' | 'social' | 'store' | undefined;
 
   if (product.images.length === 0) {
     errors.push('إضافة صورة واحدة على الأقل للمنتج');
+    firstMissingTab ??= 'basics';
   } else if (product.images.length > 10) {
     warnings.push(
       `المنتج يحتوي على ${product.images.length.toLocaleString('ar-EG')} صورة — الحد الأقصى لإنستجرام هو ١٠ صور في المنشور الواحد.`,
@@ -223,26 +226,32 @@ export function validateProductForMeta(product: {
     product.content.facebook.trim().length > 0 || product.content.instagram.trim().length > 0;
   if (!hasText) {
     errors.push('كتابة نص منشور واحد على الأقل (فيسبوك أو إنستجرام)');
+    firstMissingTab ??= 'social';
   }
 
   const normalizedSchedule = normalizeScheduledAt(product.scheduledAt);
   if (!normalizedSchedule) {
     errors.push('تحديد تاريخ ووقت الجدولة بتوقيت مصر');
+    firstMissingTab ??= 'social';
   } else if (isScheduledInPast(normalizedSchedule)) {
     errors.push('موعد الجدولة المحدد في الماضي — اختر وقتاً مستقبلياً');
+    firstMissingTab ??= 'social';
   }
 
   if (product.publishTarget === 'social_store') {
     const store = product.storeData;
     if (!store || store.categoryHandles.length === 0) {
       errors.push('اختيار قسم واحد على الأقل للمتجر');
+      firstMissingTab ??= 'store';
     }
 
     if (!store) {
       errors.push('إدخال سعر صالح (> ٠) في بيانات المتجر');
+      firstMissingTab ??= 'store';
     } else if (store.pricingMode === 'single') {
       if (!store.basePrice || store.basePrice <= 0) {
         errors.push('إدخال سعر صالح (> ٠) للمنتج في بيانات المتجر');
+        firstMissingTab ??= 'store';
       }
     } else {
       const validVariants = store.variants.filter(
@@ -250,9 +259,10 @@ export function validateProductForMeta(product: {
       );
       if (validVariants.length === 0) {
         errors.push('إضافة مقاس واحد على الأقل باسم وسعر صالح (> ٠) في بيانات المتجر');
+        firstMissingTab ??= 'store';
       }
     }
   }
 
-  return { errors, warnings };
+  return { errors, warnings, firstMissingTab };
 }
