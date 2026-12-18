@@ -11,9 +11,11 @@ import type {
   ProductImage,
   PublishTarget,
   StorageUsageStats,
+  StoreProductData,
 } from '../types';
 import { compressImageToDataUrl, compressImageUrlForArchive } from '../utils/imageUtils';
 import { normalizeScheduledAt } from '../utils/scheduleUtils';
+import { normalizeStoreData } from '../utils/storeUtils';
 
 const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
 const CLOUD_SETTINGS_KEY = 'pch_cloud_settings_v1';
@@ -37,6 +39,7 @@ interface SupabasePublishedPayload {
   metaRequestId?: string;
   metaRequestedAt?: string;
   imagesArchived?: boolean;
+  storeData?: StoreProductData;
 }
 
 interface SupabaseProductRow {
@@ -75,6 +78,7 @@ function parsePublishState(
     metaRequestId?: unknown;
     metaRequestedAt?: unknown;
     imagesArchived?: unknown;
+    storeData?: unknown;
   },
 ): {
   publishTarget: PublishTarget;
@@ -86,6 +90,7 @@ function parsePublishState(
   metaRequestId?: string;
   metaRequestedAt?: string;
   imagesArchived: boolean;
+  storeData?: StoreProductData;
 } {
   const publishTarget: PublishTarget = isPublishTarget(fallback?.publishTarget)
     ? fallback.publishTarget
@@ -144,6 +149,9 @@ function parsePublishState(
       ? fallback.imagesArchived
       : Boolean(rawPublished?.imagesArchived);
 
+  const storeData =
+    normalizeStoreData(fallback?.storeData) ?? normalizeStoreData(rawPublished?.storeData);
+
   return {
     publishTarget,
     socialPublished,
@@ -154,6 +162,7 @@ function parsePublishState(
     imagesArchived,
     ...(metaRequestId ? { metaRequestId } : {}),
     ...(metaRequestedAt ? { metaRequestedAt } : {}),
+    ...(storeData ? { storeData } : {}),
   };
 }
 
@@ -166,7 +175,9 @@ function serializePublishState(state: {
   metaRequestId?: string;
   metaRequestedAt?: string;
   imagesArchived?: boolean;
+  storeData?: StoreProductData;
 }): SupabasePublishedPayload {
+  const normalizedStoreData = normalizeStoreData(state.storeData);
   const payload: SupabasePublishedPayload = {
     done: computeIsPublished(state.publishTarget, state.socialPublished, state.storePublished),
     target: state.publishTarget,
@@ -181,6 +192,9 @@ function serializePublishState(state: {
   }
   if (state.metaRequestedAt) {
     payload.metaRequestedAt = state.metaRequestedAt;
+  }
+  if (normalizedStoreData) {
+    payload.storeData = normalizedStoreData;
   }
   return payload;
 }
@@ -317,6 +331,7 @@ function loadLocalProducts(): Product[] {
         metaRequestId: item.metaRequestId,
         metaRequestedAt: item.metaRequestedAt,
         imagesArchived: item.imagesArchived,
+        storeData: item.storeData,
       });
       return {
         id: String(item.id || `prod-${Date.now()}`),
@@ -633,6 +648,7 @@ export interface PublishStateUpdate {
   metaRequestId?: string;
   metaRequestedAt?: string;
   imagesArchived?: boolean;
+  storeData?: StoreProductData;
 }
 
 export async function updateProductPublishState(
@@ -702,6 +718,7 @@ export async function requestMetaPublish(
       metaRequestId: generateMetaRequestId(),
       metaRequestedAt: now,
       imagesArchived: Boolean(product.imagesArchived),
+      ...(product.storeData ? { storeData: product.storeData } : {}),
     },
     settings,
   );
@@ -720,6 +737,7 @@ export async function cancelMetaPublishRequest(
       scheduledAt: normalizeScheduledAt(product.scheduledAt),
       metaStatus: 'draft',
       imagesArchived: Boolean(product.imagesArchived),
+      ...(product.storeData ? { storeData: product.storeData } : {}),
     },
     settings,
   );
@@ -814,6 +832,7 @@ export async function archiveProductImages(
       metaRequestId: product.metaRequestId,
       metaRequestedAt: product.metaRequestedAt,
       imagesArchived: true,
+      ...(product.storeData ? { storeData: product.storeData } : {}),
     });
 
     const { data, error } = await client

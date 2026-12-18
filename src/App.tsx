@@ -283,6 +283,7 @@ export function App() {
           scheduledAt: product.scheduledAt,
           metaStatus: nextMetaStatus,
           imagesArchived: Boolean(product.imagesArchived),
+          ...(product.storeData ? { storeData: product.storeData } : {}),
           ...(product.metaRequestId ? { metaRequestId: product.metaRequestId } : {}),
           ...(product.metaRequestedAt ? { metaRequestedAt: product.metaRequestedAt } : {}),
         },

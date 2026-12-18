@@ -30,6 +30,7 @@ import type {
   ProductImage,
   PublishTarget,
   StorageUsageStats,
+  StoreProductData,
 } from '../types';
 import {
   formatArabicSchedule,
@@ -37,8 +38,10 @@ import {
   isScheduledInPast,
   normalizeScheduledAt,
 } from '../utils/scheduleUtils';
+import { createEmptyStoreData, normalizeStoreData } from '../utils/storeUtils';
 import { PlatformIcon } from './PlatformIcon';
 import { StorageUsageBar } from './StorageUsageBar';
+import { StoreDataEditorSection } from './StoreDataEditorSection';
 
 interface ProductEditorModalProps {
   initialProduct?: Product | null;
@@ -65,6 +68,9 @@ export function ProductEditorModal({
     initialProduct?.publishTarget ?? 'social_store',
   );
   const [scheduledAt, setScheduledAt] = useState<string>(initialProduct?.scheduledAt ?? '');
+  const [storeData, setStoreData] = useState<StoreProductData>(() =>
+    initialProduct?.storeData ? { ...createEmptyStoreData(), ...initialProduct.storeData } : createEmptyStoreData(),
+  );
   const [images, setImages] = useState<ProductImage[]>(initialProduct?.images ?? []);
   const [content, setContent] = useState(
     initialProduct?.content ? { ...initialProduct.content } : { ...EMPTY_CONTENT },
@@ -183,6 +189,13 @@ export function ProductEditorModal({
       const initialImageIds = new Set((initialProduct?.images ?? []).map((img) => img.id));
       const addedNewImages = images.some((img) => !initialImageIds.has(img.id));
       const nextImagesArchived = addedNewImages ? false : Boolean(initialProduct?.imagesArchived);
+      const cleanedStoreData =
+        publishTarget === 'social_store'
+          ? normalizeStoreData({
+              ...storeData,
+              variants: storeData.variants.filter((v) => v.size.trim().length > 0 || v.price > 0),
+            })
+          : initialProduct?.storeData;
       await onSave(
         {
           name: name.trim(),
@@ -196,6 +209,7 @@ export function ProductEditorModal({
           scheduledAt: normalizedSchedule,
           metaStatus: nextMetaStatus,
           imagesArchived: nextImagesArchived,
+          ...(cleanedStoreData ? { storeData: cleanedStoreData } : {}),
           ...(initialProduct?.metaRequestId ? { metaRequestId: initialProduct.metaRequestId } : {}),
           ...(initialProduct?.metaRequestedAt ? { metaRequestedAt: initialProduct.metaRequestedAt } : {}),
         },
@@ -435,6 +449,11 @@ export function ProductEditorModal({
               </div>
             </div>
           </div>
+
+          {/* Store Data Section (visible ONLY when publishTarget === 'social_store') */}
+          {publishTarget === 'social_store' && (
+            <StoreDataEditorSection value={storeData} onChange={setStoreData} />
+          )}
 
           {/* Meta Scheduling Section (Egypt Time) */}
           <div className="bento-card rounded-[24px] p-4 sm:p-5 space-y-3">

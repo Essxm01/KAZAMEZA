@@ -1,3 +1,5 @@
+import type { PublishTarget, StoreProductData } from '../types';
+
 const CAIRO_TIMEZONE = 'Africa/Cairo';
 
 interface CairoDateParts {
@@ -200,6 +202,8 @@ export function validateProductForMeta(product: {
   images: { id: string }[];
   content: { instagram: string; facebook: string };
   scheduledAt: string | null;
+  publishTarget?: PublishTarget;
+  storeData?: StoreProductData;
 }): {
   errors: string[];
   warnings: string[];
@@ -226,6 +230,28 @@ export function validateProductForMeta(product: {
     errors.push('تحديد تاريخ ووقت الجدولة بتوقيت مصر');
   } else if (isScheduledInPast(normalizedSchedule)) {
     errors.push('موعد الجدولة المحدد في الماضي — اختر وقتاً مستقبلياً');
+  }
+
+  if (product.publishTarget === 'social_store') {
+    const store = product.storeData;
+    if (!store || store.categoryHandles.length === 0) {
+      errors.push('اختيار قسم واحد على الأقل للمتجر');
+    }
+
+    if (!store) {
+      errors.push('إدخال سعر صالح (> ٠) في بيانات المتجر');
+    } else if (store.pricingMode === 'single') {
+      if (!store.basePrice || store.basePrice <= 0) {
+        errors.push('إدخال سعر صالح (> ٠) للمنتج في بيانات المتجر');
+      }
+    } else {
+      const validVariants = store.variants.filter(
+        (v) => v.size.trim().length > 0 && v.price > 0,
+      );
+      if (validVariants.length === 0) {
+        errors.push('إضافة مقاس واحد على الأقل باسم وسعر صالح (> ٠) في بيانات المتجر');
+      }
+    }
   }
 
   return { errors, warnings };

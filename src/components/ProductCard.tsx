@@ -25,6 +25,7 @@ import { useRef, useState } from 'react';
 import { getPublishTargetMeta, PLATFORMS, PUBLISH_TARGETS } from '../constants/platforms';
 import type { PlatformKey, Product, PublishTarget } from '../types';
 import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
+import { getStoreSummaryDisplay } from '../utils/storeUtils';
 import { PlatformIcon } from './PlatformIcon';
 
 export interface PublishStatePatch {
@@ -73,6 +74,8 @@ export function ProductCard({
   const hasCloudImages = product.images.some((img) => Boolean(img.path));
   const canArchiveImages =
     cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
+  const storeSummary =
+    product.publishTarget === 'social_store' ? getStoreSummaryDisplay(product.storeData) : null;
   const partialStatusLabel =
     product.publishTarget === 'social_store' && !product.isPublished
       ? product.socialPublished && !product.storePublished
@@ -415,6 +418,88 @@ export function ProductCard({
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50/90 border border-amber-200/70 text-amber-800 text-[11px] font-semibold">
             <StickyNote className="w-3 h-3 text-amber-600 shrink-0" />
             <span className="truncate">{product.notes}</span>
+          </div>
+        )}
+
+        {/* Store Data Summary Pill (when publishTarget === 'social_store') */}
+        {storeSummary && (
+          <div className="rounded-2xl bg-violet-50/75 border border-violet-200/80 px-2.5 py-2 space-y-1.5">
+            {storeSummary.isComplete ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0 text-[11px] font-extrabold text-violet-900">
+                    <Store className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                    <span className="truncate">{storeSummary.categoryLabels.join(' • ')}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {storeSummary.discountBadge && (
+                      <span
+                        dir="ltr"
+                        className="px-1.5 py-0.5 rounded-md bg-rose-600 text-white text-[10px] font-extrabold"
+                      >
+                        {storeSummary.discountBadge}
+                      </span>
+                    )}
+                    {storeSummary.finalPriceText && (
+                      <span dir="ltr" className="text-xs font-black text-violet-950 font-mono">
+                        {storeSummary.finalPriceText}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {(storeSummary.originalPriceText ||
+                  storeSummary.variantCount > 0 ||
+                  storeSummary.colorCount > 0 ||
+                  storeSummary.badge) && (
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap text-[10.5px] font-bold text-violet-700/90">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {storeSummary.variantCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/85 border border-violet-200/70">
+                          {storeSummary.variantCount.toLocaleString('ar-EG')} مقاسات
+                        </span>
+                      )}
+                      {storeSummary.colorCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/85 border border-violet-200/70">
+                          {storeSummary.colorCount.toLocaleString('ar-EG')} ألوان
+                        </span>
+                      )}
+                      {storeSummary.badge && (
+                        <span className="px-1.5 py-0.5 rounded-md bg-orange-100 text-[#FF4D00]">
+                          {storeSummary.badge}
+                        </span>
+                      )}
+                    </div>
+
+                    {storeSummary.originalPriceText && (
+                      <span dir="ltr" className="text-slate-400 line-through font-mono">
+                        {storeSummary.originalPriceText}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(product);
+                }}
+                className="w-full flex items-center justify-between gap-2 text-[11px] font-extrabold text-violet-700 hover:text-violet-900 text-right"
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Store className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {storeSummary.hasCategories
+                      ? `${storeSummary.categoryLabels.join(' • ')} — أكمل السعر`
+                      : 'أكمل بيانات المتجر (القسم والسعر)'}
+                  </span>
+                </span>
+                <span className="shrink-0 underline">إكمال</span>
+              </button>
+            )}
           </div>
         )}
 

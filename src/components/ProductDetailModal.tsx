@@ -37,6 +37,11 @@ import {
   shareProductImages,
 } from '../utils/imageUtils';
 import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
+import {
+  computeDiscountPercent,
+  getStoreSummaryDisplay,
+  getVariantFinalPrice,
+} from '../utils/storeUtils';
 import { PlatformIcon } from './PlatformIcon';
 import type { PublishStatePatch } from './ProductCard';
 
@@ -88,6 +93,8 @@ export function ProductDetailModal({
   const hasCloudImages = product.images.some((img) => Boolean(img.path));
   const canArchiveImages =
     cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
+  const storeSummary =
+    product.publishTarget === 'social_store' ? getStoreSummaryDisplay(product.storeData) : null;
 
   const handlePublishPatch = async (patch: PublishStatePatch) => {
     if (updatingPublish) return;
@@ -621,6 +628,146 @@ export function ProductDetailModal({
                 </p>
               </div>
             </div>
+          )}
+
+          {/* Store Data Summary Section */}
+          {storeSummary && (
+            <section className="bento-card rounded-[24px] p-4 sm:p-5 border border-violet-200/80 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                    <Store className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
+                      بيانات المتجر (Kazzameza Store)
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      حالة الإرسال:{' '}
+                      <strong>
+                        {storeSummary.storeStatus === 'published'
+                          ? 'نشر مباشر على المتجر'
+                          : 'حفظ كمسودة للمراجعة'}
+                      </strong>
+                    </p>
+                  </div>
+                </div>
+
+                {storeSummary.finalPriceText ? (
+                  <div className="flex items-center gap-2">
+                    {storeSummary.originalPriceText && (
+                      <span dir="ltr" className="text-xs text-slate-400 line-through font-mono font-bold">
+                        {storeSummary.originalPriceText}
+                      </span>
+                    )}
+                    <span dir="ltr" className="text-base font-black text-violet-900 font-mono">
+                      {storeSummary.finalPriceText}
+                    </span>
+                    {storeSummary.discountBadge && (
+                      <span dir="ltr" className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-xs font-extrabold">
+                        {storeSummary.discountBadge}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(product)}
+                    className="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 text-xs font-extrabold"
+                  >
+                    إكمال بيانات المتجر
+                  </button>
+                )}
+              </div>
+
+              {storeSummary.categoryLabels.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-500">الأقسام:</span>
+                  {storeSummary.categoryLabels.map((label) => (
+                    <span
+                      key={label}
+                      className="px-2.5 py-1 rounded-xl bg-violet-50 border border-violet-200 text-violet-800 text-xs font-extrabold"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                  {storeSummary.badge && (
+                    <span className="px-2.5 py-1 rounded-xl bg-orange-50 border border-orange-200 text-[#FF4D00] text-xs font-extrabold">
+                      {storeSummary.badge}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {product.storeData?.pricingMode === 'variants' &&
+                product.storeData.variants.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {product.storeData.variants
+                      .filter((v) => v.size.trim().length > 0 && v.price > 0)
+                      .map((v) => {
+                        const finalPrice = getVariantFinalPrice(
+                          v,
+                          product.storeData?.discountMode ?? 'none',
+                          product.storeData?.unifiedDiscountPercent,
+                        );
+                        const pct = computeDiscountPercent(v.price, finalPrice);
+                        return (
+                          <div
+                            key={v.id}
+                            className="px-3 py-2 rounded-xl bg-[#F6F7F9] border border-slate-200/80 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="font-extrabold text-slate-800 truncate">{v.size}</span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {finalPrice < v.price && (
+                                <span dir="ltr" className="text-slate-400 line-through font-mono">
+                                  {Math.round(v.price).toLocaleString('en-US')}
+                                </span>
+                              )}
+                              <span dir="ltr" className="font-black text-violet-900 font-mono">
+                                {Math.round(finalPrice).toLocaleString('en-US')} ج
+                              </span>
+                              {pct > 0 && (
+                                <span dir="ltr" className="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-extrabold">
+                                  -{pct}%
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+
+              {(product.storeData?.colors.length ||
+                product.storeData?.materials ||
+                product.storeData?.sku) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-600">
+                  {product.storeData.colors.length > 0 && (
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="font-bold text-slate-500">الألوان:</span>
+                      {product.storeData.colors.map((color) => (
+                        <span
+                          key={color}
+                          className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-bold"
+                        >
+                          {color}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {product.storeData.materials && (
+                    <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-bold">
+                      الخامة: {product.storeData.materials}
+                    </span>
+                  )}
+                  {product.storeData.sku && (
+                    <span dir="ltr" className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono font-bold">
+                      SKU: {product.storeData.sku}
+                    </span>
+                  )}
+                </div>
+              )}
+            </section>
           )}
 
           {/* Product Images Bento */}

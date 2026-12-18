@@ -4,6 +4,31 @@ export type PublishTarget = 'social_store' | 'social';
 
 export type MetaPublishStatus = 'draft' | 'ready' | 'awaiting_approval' | 'scheduled';
 
+export type PricingMode = 'single' | 'variants';
+export type DiscountMode = 'none' | 'unified' | 'per_variant';
+
+export interface StoreVariantInput {
+  id: string;
+  size: string;
+  price: number;
+  salePrice?: number;
+}
+
+export interface StoreProductData {
+  categoryHandles: string[];
+  pricingMode: PricingMode;
+  basePrice?: number;
+  discountMode: DiscountMode;
+  unifiedDiscountPercent?: number;
+  singleSalePrice?: number;
+  variants: StoreVariantInput[];
+  colors: string[];
+  materials?: string;
+  sku?: string;
+  badge?: string;
+  storeStatus: 'draft' | 'published';
+}
+
 export interface StorageUsageStats {
   totalBytes: number;
   totalMB: number;
@@ -38,6 +63,7 @@ export interface Product {
   metaRequestId?: string;
   metaRequestedAt?: string;
   imagesArchived?: boolean;
+  storeData?: StoreProductData;
   createdAt: string;
   updatedAt: string;
 }
@@ -56,6 +82,7 @@ export interface ProductDraft {
   metaRequestId?: string;
   metaRequestedAt?: string;
   imagesArchived?: boolean;
+  storeData?: StoreProductData;
 }
 
 export interface CloudSettings {
