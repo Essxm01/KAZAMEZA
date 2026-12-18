@@ -26,6 +26,7 @@ export interface StoreProductData {
   discountMode: DiscountMode;
   unifiedDiscountPercent?: number;
   singleSalePrice?: number;
+  setSizes?: string[];
   variants: StoreVariantInput[];
   colors: string[];
   materials?: string;

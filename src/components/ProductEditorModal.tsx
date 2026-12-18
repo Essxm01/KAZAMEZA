@@ -354,7 +354,10 @@ export function ProductEditorModal({
         publishTarget === 'social_store'
           ? normalizeStoreData({
               ...storeData,
-              variants: storeData.variants.filter((v) => v.size.trim().length > 0 || v.price > 0),
+              variants:
+                storeData.pricingMode === 'variants'
+                  ? storeData.variants.filter((v) => v.size.trim().length > 0 || v.price > 0)
+                  : [],
             })
           : initialProduct?.storeData;
 

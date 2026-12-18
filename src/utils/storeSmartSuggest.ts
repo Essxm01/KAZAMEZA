@@ -1,5 +1,6 @@
 import { getStoreCategory, STORE_CATEGORIES } from '../constants/storeCategories';
 import type { StoreProductData, StoreSpecItem } from '../types';
+import { normalizeSetSizeToken } from './storeUtils';
 
 export interface CategoryRecommendation {
   handle: string;
@@ -629,6 +630,21 @@ export function applySmartSuggestionToStoreData(
   if (suggestion.specs.length > 0 && (!current.specs || current.specs.length === 0)) {
     next.specs = [...suggestion.specs];
     appliedFields.push('المواصفات');
+  }
+
+  if (
+    suggestion.isSetProduct &&
+    current.pricingMode === 'single' &&
+    suggestion.detectedSizes.length > 0 &&
+    (!current.setSizes || current.setSizes.length === 0)
+  ) {
+    const cleanedSizes = Array.from(
+      new Set(suggestion.detectedSizes.map((s) => normalizeSetSizeToken(s)).filter(Boolean)),
+    );
+    if (cleanedSizes.length > 0) {
+      next.setSizes = cleanedSizes;
+      appliedFields.push('مقاسات الطقم');
+    }
   }
 
   if (suggestion.sku && !current.sku?.trim()) {

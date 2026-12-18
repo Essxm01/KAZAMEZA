@@ -8,6 +8,7 @@ import {
   Percent,
   Plus,
   RotateCcw,
+  Ruler,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -29,8 +30,11 @@ import {
 } from '../utils/storeSmartSuggest';
 import {
   computeDiscountPercent,
+  formatSetSizesSummary,
   getSingleFinalPrice,
   getVariantFinalPrice,
+  normalizeSetSizeToken,
+  parseSetSizesInput,
 } from '../utils/storeUtils';
 
 interface StoreDataEditorSectionProps {
@@ -45,6 +49,19 @@ interface StoreDataEditorSectionProps {
 }
 
 const QUICK_DISCOUNT_PERCENTS = [10, 15, 20, 25];
+const QUICK_SET_SIZE_PRESETS = [
+  '16 سم',
+  '18 سم',
+  '20 سم',
+  '22 سم',
+  '24 سم',
+  '26 سم',
+  '28 سم',
+  '30 سم',
+  '32 سم',
+  '34 سم',
+  '36 سم',
+];
 
 function makeVariantId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -64,6 +81,7 @@ export function StoreDataEditorSection({
   onDismissAutoFill,
 }: StoreDataEditorSectionProps) {
   const [colorInput, setColorInput] = useState('');
+  const [setSizeInput, setSetSizeInput] = useState('');
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [advisorOpen, setAdvisorOpen] = useState(false);
   const [customDiscountOpen, setCustomDiscountOpen] = useState(
@@ -92,6 +110,14 @@ export function StoreDataEditorSection({
     if (suggestion.vendor && !value.vendor?.trim()) count++;
     if (suggestion.sku && !value.sku?.trim()) count++;
     if (suggestion.specs.length > 0 && (!value.specs || value.specs.length === 0)) count++;
+    if (
+      suggestion.isSetProduct &&
+      value.pricingMode === 'single' &&
+      suggestion.detectedSizes.length > 0 &&
+      (!value.setSizes || value.setSizes.length === 0)
+    ) {
+      count++;
+    }
     return count;
   }, [suggestion, value]);
 
@@ -165,6 +191,39 @@ export function StoreDataEditorSection({
 
   const removeColor = (color: string) => {
     onChange({ ...value, colors: value.colors.filter((c) => c !== color) });
+  };
+
+  const currentSetSizes = value.setSizes ?? [];
+
+  const addSetSizesFromInput = (raw: string) => {
+    const parsed = parseSetSizesInput(raw);
+    if (parsed.length === 0) return;
+    const next = [...currentSetSizes];
+    for (const s of parsed) {
+      if (!next.includes(s)) next.push(s);
+    }
+    onChange({ ...value, setSizes: next });
+    setSetSizeInput('');
+  };
+
+  const togglePresetSetSize = (size: string) => {
+    if (currentSetSizes.includes(size)) {
+      onChange({ ...value, setSizes: currentSetSizes.filter((s) => s !== size) });
+    } else {
+      onChange({ ...value, setSizes: [...currentSetSizes, size] });
+    }
+  };
+
+  const removeSetSize = (size: string) => {
+    onChange({ ...value, setSizes: currentSetSizes.filter((s) => s !== size) });
+  };
+
+  const importDetectedSizesAsSetSizes = () => {
+    const cleaned = Array.from(
+      new Set(suggestion.detectedSizes.map((s) => normalizeSetSizeToken(s)).filter(Boolean)),
+    );
+    if (cleaned.length === 0) return;
+    onChange({ ...value, setSizes: cleaned });
   };
 
   const removeSpec = (label: string) => {
@@ -276,6 +335,19 @@ export function StoreDataEditorSection({
     suggestion.detectedSizes.length > 0 &&
     !suggestion.detectedSizes.every((s) => value.variants.some((v) => v.size.trim() === s));
 
+  const normalizedDetectedSetSizes = useMemo(
+    () =>
+      Array.from(
+        new Set(suggestion.detectedSizes.map((s) => normalizeSetSizeToken(s)).filter(Boolean)),
+      ),
+    [suggestion.detectedSizes],
+  );
+
+  const showImportSetSizesButton =
+    value.pricingMode === 'single' &&
+    normalizedDetectedSetSizes.length > 0 &&
+    currentSetSizes.length === 0;
+
   return (
     <div className="space-y-4">
       {/* Smart Auto-Fill Confirmation or Manual Sync Bar */}
@@ -351,7 +423,7 @@ export function StoreDataEditorSection({
                   : 'text-stone-600 hover:text-zinc-900'
               }`}
             >
-              سعر واحد
+              سعر واحد (طقم / منتج)
             </button>
             <button
               type="button"
@@ -362,7 +434,7 @@ export function StoreDataEditorSection({
                   : 'text-stone-600 hover:text-zinc-900'
               }`}
             >
-              مقاسات متعددة
+              كل مقاس بسعر
             </button>
           </div>
         </div>
@@ -431,6 +503,107 @@ export function StoreDataEditorSection({
                 </div>
               </div>
             )}
+
+            {/* Included Set Sizes (for multi-piece sets sold together at one price) */}
+            <div className="sm:col-span-2 pt-3 border-t border-stone-100 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-extrabold text-zinc-900">
+                    <Ruler className="w-3.5 h-3.5 text-[#EA580C]" />
+                    <span>مقاسات القطع داخل الطقم</span>
+                    <span className="text-[11px] font-semibold text-stone-400">
+                      (اختياري — تُباع معاً بسعر واحد)
+                    </span>
+                  </label>
+                  <p className="text-[11px] text-stone-500 mt-0.5">
+                    تظهر للعميل في مواصفات وتفاصيل الطقم على المتجر بدون تقسيم السعر.
+                  </p>
+                </div>
+                {currentSetSizes.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px] font-bold">
+                    {formatSetSizesSummary(currentSetSizes)}
+                  </span>
+                )}
+              </div>
+
+              {showImportSetSizesButton && (
+                <button
+                  type="button"
+                  onClick={importDetectedSizesAsSetSizes}
+                  className="w-full px-3 py-2 rounded-xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200/90 text-amber-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#EA580C]" />
+                  <span>
+                    استيراد مقاسات الطقم من النص ({normalizedDetectedSetSizes.join('، ')})
+                  </span>
+                </button>
+              )}
+
+              {currentSetSizes.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {currentSetSizes.map((size) => (
+                    <span
+                      key={size}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#18181B] text-white text-xs font-bold"
+                    >
+                      <span>{size}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeSetSize(size)}
+                        aria-label={`حذف المقاس ${size}`}
+                        className="p-0.5 rounded-full hover:bg-white/20"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  dir="rtl"
+                  value={setSizeInput}
+                  onChange={(e) => setSetSizeInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addSetSizesFromInput(setSizeInput);
+                    }
+                  }}
+                  placeholder="اكتب مقاساً أو عدة مقاسات دفعة واحدة (مثال: 24 28 32 أو 1.5 لتر)..."
+                  className="flex-1 rounded-xl border border-stone-200 bg-stone-50/70 focus:bg-white px-3 py-2 text-xs sm:text-sm text-zinc-900 focus:outline-none focus:border-zinc-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => addSetSizesFromInput(setSizeInput)}
+                  className="px-3.5 py-2 rounded-xl bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-bold shrink-0"
+                >
+                  إضافة
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {QUICK_SET_SIZE_PRESETS.map((preset) => {
+                  const active = currentSetSizes.includes(preset);
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => togglePresetSetSize(preset)}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        active
+                          ? 'bg-[#18181B] border-[#18181B] text-white'
+                          : 'bg-white border-stone-200 text-stone-600 hover:border-stone-400'
+                      }`}
+                    >
+                      {active ? `✓ ${preset}` : `+ ${preset}`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         ) : (
           /* Variants Pricing */
@@ -856,6 +1029,11 @@ export function StoreDataEditorSection({
                   ? `الألوان: ${value.colors.join('، ')}`
                   : 'الألوان: غير محددة'}
               </span>
+              {value.pricingMode === 'single' && currentSetSizes.length > 0 && (
+                <span className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900">
+                  مقاسات الطقم: {currentSetSizes.join('، ')}
+                </span>
+              )}
               {value.materials && (
                 <span className="px-2 py-0.5 rounded-lg bg-stone-100 text-stone-700">
                   الخامة: {value.materials}

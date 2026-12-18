@@ -37,6 +37,7 @@ import {
 import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
 import {
   computeDiscountPercent,
+  formatSetSizesSummary,
   getStoreSummaryDisplay,
   getVariantFinalPrice,
 } from '../utils/storeUtils';
@@ -796,6 +797,28 @@ export function ProductDetailModal({
                         )}
                       </div>
                     </div>
+
+                    {product.storeData?.pricingMode === 'single' &&
+                      (product.storeData.setSizes?.length ?? 0) > 0 && (
+                        <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-amber-950">
+                            مقاسات القطع داخل الطقم (بسعر واحد):
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {product.storeData.setSizes!.map((size) => (
+                              <span
+                                key={size}
+                                className="px-2.5 py-0.5 rounded-lg bg-white border border-amber-200 text-zinc-900 font-bold"
+                              >
+                                {size}
+                              </span>
+                            ))}
+                            <span className="text-[11px] font-semibold text-amber-800 mr-1">
+                              ({formatSetSizesSummary(product.storeData.setSizes)})
+                            </span>
+                          </div>
+                        </div>
+                      )}
 
                     {product.storeData?.pricingMode === 'variants' &&
                       product.storeData.variants.length > 0 && (

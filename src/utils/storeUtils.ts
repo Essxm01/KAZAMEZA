@@ -21,6 +21,7 @@ export function createEmptyStoreData(): StoreProductData {
     discountMode: 'none',
     unifiedDiscountPercent: undefined,
     singleSalePrice: undefined,
+    setSizes: [],
     variants: [],
     colors: [],
     materials: '',
@@ -30,6 +31,54 @@ export function createEmptyStoreData(): StoreProductData {
     badge: '',
     storeStatus: 'draft',
   };
+}
+
+/** Formats a raw size token (e.g. "24", "24 سم", "1.5 لتر", "كبير") cleanly. */
+export function normalizeSetSizeToken(raw: string): string {
+  const cleaned = raw
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/^مقاس\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  if (/^\d{1,3}(?:\.\d+)?$/.test(cleaned)) {
+    return `${cleaned} سم`;
+  }
+  if (/^(\d{1,3}(?:\.\d+)?)\s*(?:سم|cm)$/i.test(cleaned)) {
+    return `${cleaned.replace(/\s*(?:سم|cm)$/i, '').trim()} سم`;
+  }
+  return cleaned;
+}
+
+/** Parses one or multiple sizes typed together (e.g. "24 28 32" or "24، 28 و32 سم"). */
+export function parseSetSizesInput(raw: string): string[] {
+  const normalized = raw
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/\s+(?:سم|cm)\b/gi, '')
+    .trim();
+  if (!normalized) return [];
+
+  // Split by commas, Arabic commas, slashes, pluses, "و" between numbers, or spaces when all tokens are numbers
+  const isPureNumericList = /^[\d.\s،,/+\-و]+$/.test(normalized);
+  const parts = isPureNumericList
+    ? normalized.split(/[\s،,/+\-و]+/)
+    : normalized.split(/[،,/+\n]+|\s+و\s+/);
+
+  const out: string[] = [];
+  for (const part of parts) {
+    const token = normalizeSetSizeToken(part);
+    if (token && !out.includes(token)) {
+      out.push(token);
+    }
+  }
+  return out;
+}
+
+export function formatSetSizesSummary(setSizes?: string[]): string {
+  const list = (setSizes ?? []).map((s) => s.trim()).filter(Boolean);
+  if (list.length === 0) return '';
+  if (list.length === 1) return list[0];
+  return `${list.length} قطع (${list.join('، ')})`;
 }
 
 function toPositiveNumber(val: unknown): number | undefined {
@@ -88,6 +137,17 @@ export function normalizeStoreData(raw: unknown): StoreProductData | undefined {
         })
     : [];
 
+  const setSizes = Array.isArray(obj.setSizes)
+    ? Array.from(
+        new Set(
+          obj.setSizes
+            .filter((s): s is string => typeof s === 'string')
+            .map((s) => normalizeSetSizeToken(s))
+            .filter(Boolean),
+        ),
+      )
+    : [];
+
   const colors = Array.isArray(obj.colors)
     ? Array.from(
         new Set(
@@ -125,6 +185,7 @@ export function normalizeStoreData(raw: unknown): StoreProductData | undefined {
     discountMode,
     ...(unifiedDiscountPercent !== undefined ? { unifiedDiscountPercent } : {}),
     ...(singleSalePrice !== undefined ? { singleSalePrice } : {}),
+    ...(setSizes.length > 0 ? { setSizes } : {}),
     variants,
     colors,
     ...(materials ? { materials } : {}),
