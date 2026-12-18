@@ -525,9 +525,9 @@ export function ProductCard({
                   <button
                     type="button"
                     onClick={() => onEdit(product, 'store')}
-                    className="font-bold text-[#EA580C] hover:underline truncate"
+                    className="font-semibold text-stone-600 hover:text-zinc-900 hover:underline truncate"
                   >
-                    إكمال السعر والقسم
+                    تجهيز المتجر لاحقاً
                   </button>
                 )}
               </div>
@@ -603,7 +603,7 @@ export function ProductCard({
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                <span>جاهز للنشر</span>
+                <span>جاهز للسوشيال</span>
               </button>
             )}
           </div>

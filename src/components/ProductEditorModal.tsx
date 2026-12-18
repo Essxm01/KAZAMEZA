@@ -32,6 +32,7 @@ import {
   normalizeScheduledAt,
 } from '../utils/scheduleUtils';
 import { createEmptyStoreData, getStoreSummaryDisplay, normalizeStoreData } from '../utils/storeUtils';
+import { analyzeProductForStore, applySmartSuggestionToStoreData } from '../utils/storeSmartSuggest';
 import { StorageUsageBar } from './StorageUsageBar';
 import { StoreDataEditorSection } from './StoreDataEditorSection';
 
@@ -64,11 +65,36 @@ export function ProductEditorModal({
     initialProduct?.publishTarget ?? 'social_store',
   );
   const [scheduledAt, setScheduledAt] = useState<string>(initialProduct?.scheduledAt ?? '');
-  const [storeData, setStoreData] = useState<StoreProductData>(() =>
-    initialProduct?.storeData
+  const initialStoreBundle = useMemo(() => {
+    const base = initialProduct?.storeData
       ? { ...createEmptyStoreData(), ...initialProduct.storeData }
-      : createEmptyStoreData(),
-  );
+      : createEmptyStoreData();
+    const startsOnStore =
+      initialTab === 'store' && (initialProduct?.publishTarget ?? 'social_store') === 'social_store';
+    const isEmpty =
+      base.categoryHandles.length === 0 &&
+      base.colors.length === 0 &&
+      !base.materials?.trim() &&
+      !base.sku?.trim();
+    if (startsOnStore && isEmpty) {
+      const cap = initialProduct?.content?.facebook || initialProduct?.content?.instagram || '';
+      const sug = analyzeProductForStore(initialProduct?.name ?? '', cap, initialProduct?.notes ?? '');
+      if (sug.hasAnySuggestion) {
+        const { next, appliedFields } = applySmartSuggestionToStoreData(base, sug, false);
+        if (appliedFields.length > 0) {
+          return { data: next, banner: { fields: appliedFields, previous: base } };
+        }
+      }
+    }
+    return { data: base, banner: null as { fields: string[]; previous: StoreProductData } | null };
+  }, [initialProduct, initialTab]);
+
+  const [storeData, setStoreData] = useState<StoreProductData>(initialStoreBundle.data);
+  const [storeAutoFillBanner, setStoreAutoFillBanner] = useState<{
+    fields: string[];
+    previous: StoreProductData;
+  } | null>(initialStoreBundle.banner);
+  const storeAutoFilledRef = useRef(Boolean(initialStoreBundle.banner));
   const [images, setImages] = useState<ProductImage[]>(initialProduct?.images ?? []);
   const [content, setContent] = useState(
     initialProduct?.content ? { ...initialProduct.content } : { ...EMPTY_CONTENT },
@@ -124,6 +150,29 @@ export function ProductEditorModal({
     }
     return baseSteps;
   }, [name, images.length, content.facebook, content.instagram, scheduledAt, scheduleInPast, publishTarget, storeData]);
+
+  const navigateToTab = (targetTab: EditorTab) => {
+    if (targetTab === 'store' && !storeAutoFilledRef.current) {
+      const isEmpty =
+        storeData.categoryHandles.length === 0 &&
+        storeData.colors.length === 0 &&
+        !storeData.materials?.trim() &&
+        !storeData.sku?.trim();
+      if (isEmpty) {
+        const cap = content.facebook || content.instagram;
+        const sug = analyzeProductForStore(name, cap, notes);
+        if (sug.hasAnySuggestion) {
+          const { next, appliedFields } = applySmartSuggestionToStoreData(storeData, sug, false);
+          if (appliedFields.length > 0) {
+            storeAutoFilledRef.current = true;
+            setStoreAutoFillBanner({ fields: appliedFields, previous: storeData });
+            setStoreData(next);
+          }
+        }
+      }
+    }
+    setActiveTab(targetTab);
+  };
 
   // If user switches to social-only while on the store tab, move back to basics cleanly
   const safeActiveTab: EditorTab =
@@ -355,7 +404,7 @@ export function ProductEditorModal({
                   <button
                     key={step.key}
                     type="button"
-                    onClick={() => setActiveTab(step.key)}
+                    onClick={() => navigateToTab(step.key)}
                     className={`py-2 px-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 ${
                       isActive
                         ? 'bg-white text-zinc-900 shadow-2xs'
@@ -766,9 +815,26 @@ export function ProductEditorModal({
             <div className="space-y-4">
               <div className="px-3.5 py-2.5 rounded-xl bg-stone-200/50 border border-stone-200/80 text-xs font-semibold text-stone-600 flex items-center gap-2">
                 <Store className="w-3.5 h-3.5 text-stone-500 shrink-0" />
-                <span>بيانات صفحة المنتج في متجر Kazzameza (البيع بالطلب المسبق بدون مخزون)</span>
+                <span>
+                  اختياري الآن — يمكنك إرسال المنتج للسوشيال فوراً وتكملة بيانات المتجر على مهلك
+                  للرفع المجمّع
+                </span>
               </div>
-              <StoreDataEditorSection value={storeData} onChange={setStoreData} />
+              <StoreDataEditorSection
+                value={storeData}
+                onChange={setStoreData}
+                productName={name}
+                socialCaption={unifiedCaptionValue}
+                notes={notes}
+                autoFillBanner={storeAutoFillBanner}
+                onUndoAutoFill={() => {
+                  if (storeAutoFillBanner) {
+                    setStoreData(storeAutoFillBanner.previous);
+                    setStoreAutoFillBanner(null);
+                  }
+                }}
+                onDismissAutoFill={() => setStoreAutoFillBanner(null)}
+              />
             </div>
           )}
         </div>
@@ -780,7 +846,7 @@ export function ProductEditorModal({
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setActiveTab(prevStep.key)}
+                onClick={() => navigateToTab(prevStep.key)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs sm:text-sm font-bold transition-colors"
               >
                 <ArrowRight className="w-4 h-4" />
@@ -801,7 +867,7 @@ export function ProductEditorModal({
               <button
                 type="button"
                 disabled={saving}
-                onClick={() => setActiveTab(nextStep.key)}
+                onClick={() => navigateToTab(nextStep.key)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-100 hover:bg-stone-200/80 text-zinc-900 text-xs sm:text-sm font-bold transition-colors"
               >
                 <span>التالي</span>

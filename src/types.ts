@@ -14,6 +14,11 @@ export interface StoreVariantInput {
   salePrice?: number;
 }
 
+export interface StoreSpecItem {
+  label: string;
+  value: string;
+}
+
 export interface StoreProductData {
   categoryHandles: string[];
   pricingMode: PricingMode;
@@ -24,6 +29,8 @@ export interface StoreProductData {
   variants: StoreVariantInput[];
   colors: string[];
   materials?: string;
+  vendor?: string;
+  specs?: StoreSpecItem[];
   sku?: string;
   badge?: string;
   storeStatus: 'draft' | 'published';

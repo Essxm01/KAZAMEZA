@@ -1,5 +1,3 @@
-import type { PublishTarget, StoreProductData } from '../types';
-
 const CAIRO_TIMEZONE = 'Africa/Cairo';
 
 interface CairoDateParts {
@@ -210,16 +208,14 @@ export function validateProductForMeta(product: {
   images: { id: string }[];
   content: { instagram: string; facebook: string };
   scheduledAt: string | null;
-  publishTarget?: PublishTarget;
-  storeData?: StoreProductData;
 }): {
   errors: string[];
   warnings: string[];
-  firstMissingTab?: 'basics' | 'social' | 'store';
+  firstMissingTab?: 'basics' | 'social';
 } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  let firstMissingTab: 'basics' | 'social' | 'store' | undefined;
+  let firstMissingTab: 'basics' | 'social' | undefined;
 
   if (product.images.length === 0) {
     errors.push('إضافة صورة واحدة على الأقل للمنتج');
@@ -244,32 +240,6 @@ export function validateProductForMeta(product: {
   } else if (isScheduledInPast(normalizedSchedule)) {
     errors.push('موعد الجدولة المحدد في الماضي — اختر وقتاً مستقبلياً');
     firstMissingTab ??= 'social';
-  }
-
-  if (product.publishTarget === 'social_store') {
-    const store = product.storeData;
-    if (!store || store.categoryHandles.length === 0) {
-      errors.push('اختيار قسم واحد على الأقل للمتجر');
-      firstMissingTab ??= 'store';
-    }
-
-    if (!store) {
-      errors.push('إدخال سعر صالح (> ٠) في بيانات المتجر');
-      firstMissingTab ??= 'store';
-    } else if (store.pricingMode === 'single') {
-      if (!store.basePrice || store.basePrice <= 0) {
-        errors.push('إدخال سعر صالح (> ٠) للمنتج في بيانات المتجر');
-        firstMissingTab ??= 'store';
-      }
-    } else {
-      const validVariants = store.variants.filter(
-        (v) => v.size.trim().length > 0 && v.price > 0,
-      );
-      if (validVariants.length === 0) {
-        errors.push('إضافة مقاس واحد على الأقل باسم وسعر صالح (> ٠) في بيانات المتجر');
-        firstMissingTab ??= 'store';
-      }
-    }
   }
 
   return { errors, warnings, firstMissingTab };

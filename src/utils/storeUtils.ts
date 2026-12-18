@@ -1,8 +1,13 @@
-import { getStoreCategoryLabel, STORE_CATEGORIES } from '../constants/storeCategories';
+import {
+  getStoreCategoryLabel,
+  mapCategoryHandle,
+  STORE_CATEGORIES,
+} from '../constants/storeCategories';
 import type {
   DiscountMode,
   PricingMode,
   StoreProductData,
+  StoreSpecItem,
   StoreVariantInput,
 } from '../types';
 
@@ -19,6 +24,8 @@ export function createEmptyStoreData(): StoreProductData {
     variants: [],
     colors: [],
     materials: '',
+    vendor: '',
+    specs: [],
     sku: '',
     badge: '',
     storeStatus: 'draft',
@@ -59,7 +66,9 @@ export function normalizeStoreData(raw: unknown): StoreProductData | undefined {
     ? Array.from(
         new Set(
           obj.categoryHandles
-            .filter((h): h is string => typeof h === 'string' && VALID_CATEGORY_HANDLES.has(h)),
+            .filter((h): h is string => typeof h === 'string')
+            .map((h) => mapCategoryHandle(h.trim()))
+            .filter((h) => VALID_CATEGORY_HANDLES.has(h)),
         ),
       )
     : [];
@@ -90,10 +99,21 @@ export function normalizeStoreData(raw: unknown): StoreProductData | undefined {
       )
     : [];
 
+  const specs: StoreSpecItem[] = Array.isArray(obj.specs)
+    ? obj.specs
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+        .map((s) => ({
+          label: typeof s.label === 'string' ? s.label.trim() : '',
+          value: typeof s.value === 'string' ? s.value.trim() : '',
+        }))
+        .filter((s) => s.label.length > 0 && s.value.length > 0)
+    : [];
+
   const basePrice = toPositiveNumber(obj.basePrice);
   const unifiedDiscountPercent = toDiscountPercent(obj.unifiedDiscountPercent);
   const singleSalePrice = toPositiveNumber(obj.singleSalePrice);
   const materials = typeof obj.materials === 'string' ? obj.materials.trim() : '';
+  const vendor = typeof obj.vendor === 'string' ? obj.vendor.trim() : '';
   const sku = typeof obj.sku === 'string' ? obj.sku.trim() : '';
   const badge = typeof obj.badge === 'string' ? obj.badge.trim() : '';
   const storeStatus: 'draft' | 'published' = obj.storeStatus === 'published' ? 'published' : 'draft';
@@ -108,6 +128,8 @@ export function normalizeStoreData(raw: unknown): StoreProductData | undefined {
     variants,
     colors,
     ...(materials ? { materials } : {}),
+    ...(vendor ? { vendor } : {}),
+    ...(specs.length > 0 ? { specs } : {}),
     ...(sku ? { sku } : {}),
     ...(badge ? { badge } : {}),
     storeStatus,
