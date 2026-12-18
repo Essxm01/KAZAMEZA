@@ -66,6 +66,8 @@ export interface Product {
   storePublished: boolean;
   isPublished: boolean;
   scheduledAt: string | null;
+  previousScheduledAt?: string | null;
+  fbPostId?: string;
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
@@ -85,6 +87,8 @@ export interface ProductDraft {
   storePublished: boolean;
   isPublished: boolean;
   scheduledAt: string | null;
+  previousScheduledAt?: string | null;
+  fbPostId?: string;
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;

@@ -35,6 +35,8 @@ interface SupabasePublishedPayload {
   social?: boolean;
   store?: boolean;
   scheduledAt?: string | null;
+  previousScheduledAt?: string | null;
+  fbPostId?: string;
   metaStatus?: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
@@ -86,6 +88,8 @@ function parsePublishState(
   storePublished: boolean;
   isPublished: boolean;
   scheduledAt: string | null;
+  previousScheduledAt?: string | null;
+  fbPostId?: string;
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
@@ -120,6 +124,18 @@ function parsePublishState(
     normalizeScheduledAt(fallback?.scheduledAt) ??
     normalizeScheduledAt(rawPublished?.scheduledAt) ??
     null;
+
+  const previousScheduledAt =
+    normalizeScheduledAt(fallback?.previousScheduledAt) ??
+    normalizeScheduledAt(rawPublished?.previousScheduledAt) ??
+    undefined;
+
+  const fbPostId =
+    typeof fallback?.fbPostId === 'string' && fallback.fbPostId.trim()
+      ? fallback.fbPostId.trim()
+      : typeof rawPublished?.fbPostId === 'string' && rawPublished.fbPostId.trim()
+        ? rawPublished.fbPostId.trim()
+        : undefined;
 
   const explicitMetaStatus = isMetaPublishStatus(fallback?.metaStatus)
     ? fallback.metaStatus
@@ -158,6 +174,8 @@ function parsePublishState(
     storePublished,
     isPublished,
     scheduledAt,
+    ...(previousScheduledAt ? { previousScheduledAt } : {}),
+    ...(fbPostId ? { fbPostId } : {}),
     metaStatus,
     imagesArchived,
     ...(metaRequestId ? { metaRequestId } : {}),
@@ -171,6 +189,8 @@ function serializePublishState(state: {
   socialPublished: boolean;
   storePublished: boolean;
   scheduledAt: string | null;
+  previousScheduledAt?: string | null;
+  fbPostId?: string;
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
@@ -187,6 +207,12 @@ function serializePublishState(state: {
     metaStatus: state.metaStatus,
     imagesArchived: Boolean(state.imagesArchived),
   };
+  if (state.previousScheduledAt) {
+    payload.previousScheduledAt = normalizeScheduledAt(state.previousScheduledAt);
+  }
+  if (state.fbPostId) {
+    payload.fbPostId = state.fbPostId;
+  }
   if (state.metaRequestId) {
     payload.metaRequestId = state.metaRequestId;
   }
@@ -644,6 +670,8 @@ export interface PublishStateUpdate {
   socialPublished: boolean;
   storePublished: boolean;
   scheduledAt: string | null;
+  previousScheduledAt?: string | null;
+  fbPostId?: string;
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;

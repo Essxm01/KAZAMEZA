@@ -317,7 +317,31 @@ export function ProductEditorModal({
       const socialPublished = initialProduct?.socialPublished ?? false;
       const storePublished = initialProduct?.storePublished ?? false;
       const normalizedSchedule = normalizeScheduledAt(scheduledAt);
-      const nextMetaStatus = initialProduct?.metaStatus ?? (socialPublished ? 'scheduled' : 'draft');
+      const prevNormalizedSchedule = normalizeScheduledAt(initialProduct?.scheduledAt ?? null);
+      const wasScheduled = Boolean(
+        socialPublished || initialProduct?.metaStatus === 'scheduled',
+      );
+      const scheduleChangedForScheduledPost = Boolean(
+        initialProduct &&
+          wasScheduled &&
+          normalizedSchedule &&
+          normalizedSchedule !== prevNormalizedSchedule &&
+          !isScheduledInPast(normalizedSchedule),
+      );
+      const nextMetaStatus = scheduleChangedForScheduledPost
+        ? 'ready'
+        : (initialProduct?.metaStatus ?? (socialPublished ? 'scheduled' : 'draft'));
+      const nextRequestId = scheduleChangedForScheduledPost
+        ? (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `req-${Date.now()}`)
+        : initialProduct?.metaRequestId;
+      const nextRequestedAt = scheduleChangedForScheduledPost
+        ? new Date().toISOString()
+        : initialProduct?.metaRequestedAt;
+      const nextPreviousScheduledAt = scheduleChangedForScheduledPost
+        ? prevNormalizedSchedule
+        : initialProduct?.previousScheduledAt;
       const initialImageIds = new Set((initialProduct?.images ?? []).map((img) => img.id));
       const addedNewImages = images.some((img) => !initialImageIds.has(img.id));
       const nextImagesArchived = addedNewImages ? false : Boolean(initialProduct?.imagesArchived);
@@ -345,11 +369,13 @@ export function ProductEditorModal({
           storePublished,
           isPublished: computeIsPublished(publishTarget, socialPublished, storePublished),
           scheduledAt: normalizedSchedule,
+          ...(nextPreviousScheduledAt ? { previousScheduledAt: nextPreviousScheduledAt } : {}),
+          ...(initialProduct?.fbPostId ? { fbPostId: initialProduct.fbPostId } : {}),
           metaStatus: nextMetaStatus,
           imagesArchived: nextImagesArchived,
           ...(cleanedStoreData ? { storeData: cleanedStoreData } : {}),
-          ...(initialProduct?.metaRequestId ? { metaRequestId: initialProduct.metaRequestId } : {}),
-          ...(initialProduct?.metaRequestedAt ? { metaRequestedAt: initialProduct.metaRequestedAt } : {}),
+          ...(nextRequestId ? { metaRequestId: nextRequestId } : {}),
+          ...(nextRequestedAt ? { metaRequestedAt: nextRequestedAt } : {}),
         },
         initialProduct?.id,
       );

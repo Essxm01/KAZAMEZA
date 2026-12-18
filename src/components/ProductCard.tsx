@@ -66,7 +66,12 @@ export function ProductCard({
   const menuRef = useRef<HTMLDivElement>(null);
 
   const safeIndex = images.length > 0 ? Math.min(activeIndex, images.length - 1) : 0;
-  const effectiveMetaStatus = product.socialPublished ? 'scheduled' : product.metaStatus;
+  const isReschedulePending = Boolean(
+    product.socialPublished &&
+      (product.metaStatus === 'ready' || product.metaStatus === 'awaiting_approval'),
+  );
+  const effectiveMetaStatus =
+    product.socialPublished && !isReschedulePending ? 'scheduled' : product.metaStatus;
   const formattedSchedule = formatArabicSchedule(product.scheduledAt);
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
@@ -564,7 +569,9 @@ export function ProductCard({
               <div className="w-full py-1.5 px-2.5 rounded-xl bg-stone-100 border border-stone-200 text-zinc-800 text-xs font-bold flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 min-w-0">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-500 shrink-0" />
-                  <span className="truncate">تم إرسال الطلب...</span>
+                  <span className="truncate">
+                    {isReschedulePending ? 'بانتظار تأكيد تعديل الموعد...' : 'تم إرسال الطلب...'}
+                  </span>
                 </span>
                 <button
                   type="button"
