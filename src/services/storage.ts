@@ -12,7 +12,7 @@ import type {
   PublishTarget,
   StorageUsageStats,
 } from '../types';
-import { compressImageForCloudUpload, compressImageToDataUrl } from '../utils/imageUtils';
+import { compressImageToDataUrl, compressImageUrlForArchive } from '../utils/imageUtils';
 import { normalizeScheduledAt } from '../utils/scheduleUtils';
 
 const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
@@ -36,6 +36,7 @@ interface SupabasePublishedPayload {
   metaStatus?: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
+  imagesArchived?: boolean;
 }
 
 interface SupabaseProductRow {
@@ -73,6 +74,7 @@ function parsePublishState(
     metaStatus?: unknown;
     metaRequestId?: unknown;
     metaRequestedAt?: unknown;
+    imagesArchived?: unknown;
   },
 ): {
   publishTarget: PublishTarget;
@@ -83,6 +85,7 @@ function parsePublishState(
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
+  imagesArchived: boolean;
 } {
   const publishTarget: PublishTarget = isPublishTarget(fallback?.publishTarget)
     ? fallback.publishTarget
@@ -136,6 +139,11 @@ function parsePublishState(
         ? rawPublished.metaRequestedAt.trim()
         : undefined;
 
+  const imagesArchived =
+    typeof fallback?.imagesArchived === 'boolean'
+      ? fallback.imagesArchived
+      : Boolean(rawPublished?.imagesArchived);
+
   return {
     publishTarget,
     socialPublished,
@@ -143,6 +151,7 @@ function parsePublishState(
     isPublished,
     scheduledAt,
     metaStatus,
+    imagesArchived,
     ...(metaRequestId ? { metaRequestId } : {}),
     ...(metaRequestedAt ? { metaRequestedAt } : {}),
   };
@@ -156,6 +165,7 @@ function serializePublishState(state: {
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
+  imagesArchived?: boolean;
 }): SupabasePublishedPayload {
   const payload: SupabasePublishedPayload = {
     done: computeIsPublished(state.publishTarget, state.socialPublished, state.storePublished),
@@ -164,6 +174,7 @@ function serializePublishState(state: {
     store: state.storePublished,
     scheduledAt: normalizeScheduledAt(state.scheduledAt),
     metaStatus: state.metaStatus,
+    imagesArchived: Boolean(state.imagesArchived),
   };
   if (state.metaRequestId) {
     payload.metaRequestId = state.metaRequestId;
@@ -305,6 +316,7 @@ function loadLocalProducts(): Product[] {
         metaStatus: item.metaStatus,
         metaRequestId: item.metaRequestId,
         metaRequestedAt: item.metaRequestedAt,
+        imagesArchived: item.imagesArchived,
       });
       return {
         id: String(item.id || `prod-${Date.now()}`),
@@ -437,16 +449,16 @@ export async function uploadProductImageFile(
     };
   }
 
-  const preparedFile = await compressImageForCloudUpload(file);
   const cleanExt =
-    (preparedFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
   const storagePath = `products/${Date.now()}-${id}.${cleanExt}`;
 
+  // Upload 100% original file without any compression, resizing, or format conversion
   const { error: uploadError } = await client.storage
     .from(STORAGE_BUCKET)
-    .upload(storagePath, preparedFile, {
+    .upload(storagePath, file, {
       upsert: false,
-      contentType: preparedFile.type || undefined,
+      contentType: file.type || undefined,
     });
 
   if (uploadError) {
@@ -456,7 +468,7 @@ export async function uploadProductImageFile(
   const { data: publicUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
   return {
     id,
-    name: preparedFile.name,
+    name: file.name,
     url: publicUrlData.publicUrl,
     path: storagePath,
   };
@@ -620,6 +632,7 @@ export interface PublishStateUpdate {
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
+  imagesArchived?: boolean;
 }
 
 export async function updateProductPublishState(
@@ -688,6 +701,7 @@ export async function requestMetaPublish(
       metaStatus: 'ready',
       metaRequestId: generateMetaRequestId(),
       metaRequestedAt: now,
+      imagesArchived: Boolean(product.imagesArchived),
     },
     settings,
   );
@@ -705,9 +719,135 @@ export async function cancelMetaPublishRequest(
       storePublished: product.storePublished,
       scheduledAt: normalizeScheduledAt(product.scheduledAt),
       metaStatus: 'draft',
+      imagesArchived: Boolean(product.imagesArchived),
     },
     settings,
   );
+}
+
+export interface ArchiveProductImagesResult {
+  product: Product;
+  savedBytes: number;
+  archivedCount: number;
+}
+
+/**
+ * Compresses cloud images of a FULLY published product into lightweight archive versions
+ * (max 900px, JPEG 0.78), uploads all new versions first, updates the DB row with
+ * `published.imagesArchived = true`, and ONLY THEN deletes the old heavy original files.
+ */
+export async function archiveProductImages(
+  product: Product,
+  settings: CloudSettings,
+): Promise<ArchiveProductImagesResult> {
+  const client = getSupabaseClient(settings);
+  if (!client) {
+    throw new Error('ميزة تخفيف صور الأرشيف متاحة فقط في وضع المزامنة السحابية (Supabase).');
+  }
+
+  if (!product.isPublished) {
+    throw new Error('لا يمكن تخفيف صور الأرشيف قبل اكتمال نشر المنتج بالكامل.');
+  }
+
+  const hasCloudImages = product.images.some((img) => Boolean(img.path));
+  if (!hasCloudImages) {
+    throw new Error('لا توجد صور سحابية لهذا المنتج لتخفيفها.');
+  }
+
+  const nextImages: ProductImage[] = [];
+  const newlyUploadedPaths: string[] = [];
+  const oldPathsToDelete: string[] = [];
+  let savedBytes = 0;
+  let archivedCount = 0;
+
+  try {
+    for (const img of product.images) {
+      if (!img.path) {
+        nextImages.push(img);
+        continue;
+      }
+
+      const compressed = await compressImageUrlForArchive(img.url, img.name, 900, 0.78);
+      if (!compressed.file) {
+        nextImages.push(img);
+        continue;
+      }
+
+      const archiveId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `arch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const storagePath = `products/archive-${Date.now()}-${archiveId}.jpg`;
+
+      const { error: uploadError } = await client.storage
+        .from(STORAGE_BUCKET)
+        .upload(storagePath, compressed.file, {
+          upsert: false,
+          contentType: 'image/jpeg',
+        });
+
+      if (uploadError) {
+        throw new Error(`تعذر رفع النسخة المخففة للصورة (${img.name}): ${uploadError.message}`);
+      }
+
+      newlyUploadedPaths.push(storagePath);
+      oldPathsToDelete.push(img.path);
+      savedBytes += Math.max(0, compressed.originalBytes - compressed.archivedBytes);
+      archivedCount += 1;
+
+      const { data: publicUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+      nextImages.push({
+        id: img.id,
+        name: compressed.file.name,
+        url: publicUrlData.publicUrl,
+        path: storagePath,
+      });
+    }
+
+    const now = new Date().toISOString();
+    const nextPublished = serializePublishState({
+      publishTarget: product.publishTarget,
+      socialPublished: product.socialPublished,
+      storePublished: product.storePublished,
+      scheduledAt: product.scheduledAt,
+      metaStatus: product.metaStatus,
+      metaRequestId: product.metaRequestId,
+      metaRequestedAt: product.metaRequestedAt,
+      imagesArchived: true,
+    });
+
+    const { data, error } = await client
+      .from('products')
+      .update({
+        images: nextImages,
+        published: nextPublished,
+        updated_at: now,
+      })
+      .eq('id', product.id)
+      .select()
+      .single();
+
+    if (error || !data) {
+      throw new Error(`تعذر تحديث روابط صور الأرشيف: ${error?.message || 'خطأ غير معروف'}`);
+    }
+
+    // Only delete old heavy original files AFTER the new archive URLs are safely saved in DB
+    if (oldPathsToDelete.length > 0) {
+      await deleteStorageImages(oldPathsToDelete, settings);
+    }
+
+    return {
+      product: mapRowToProduct(data as SupabaseProductRow),
+      savedBytes,
+      archivedCount,
+    };
+  } catch (err) {
+    // Roll back any newly uploaded archive images if an error occurred before DB commit
+    if (newlyUploadedPaths.length > 0) {
+      await deleteStorageImages(newlyUploadedPaths, settings);
+    }
+    throw err;
+  }
 }
 
 export async function deleteStorageImages(

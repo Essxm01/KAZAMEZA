@@ -43,23 +43,27 @@ import type { PublishStatePatch } from './ProductCard';
 interface ProductDetailModalProps {
   product: Product;
   platformLinks: PlatformLinks;
+  cloudMode: boolean;
   onClose: () => void;
   onEdit: (product: Product) => void;
   onOpenPlatformLinks: () => void;
   onUpdatePublishState: (product: Product, nextState: PublishStatePatch) => Promise<void>;
   onRequestMetaPublish: (product: Product) => Promise<void>;
   onCancelMetaPublish: (product: Product) => Promise<void>;
+  onArchiveImages: (product: Product) => Promise<void>;
 }
 
 export function ProductDetailModal({
   product,
   platformLinks,
+  cloudMode,
   onClose,
   onEdit,
   onOpenPlatformLinks,
   onUpdatePublishState,
   onRequestMetaPublish,
   onCancelMetaPublish,
+  onArchiveImages,
 }: ProductDetailModalProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -72,6 +76,7 @@ export function ProductDetailModal({
   const [zipLoading, setZipLoading] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
   const [updatingPublish, setUpdatingPublish] = useState(false);
+  const [archivingImages, setArchivingImages] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   const targetMeta = getPublishTargetMeta(product.publishTarget);
@@ -80,6 +85,9 @@ export function ProductDetailModal({
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
     Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt));
+  const hasCloudImages = product.images.some((img) => Boolean(img.path));
+  const canArchiveImages =
+    cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
 
   const handlePublishPatch = async (patch: PublishStatePatch) => {
     if (updatingPublish) return;
@@ -108,6 +116,19 @@ export function ProductDetailModal({
       setFeedbackError(err instanceof Error ? err.message : 'تعذر تحديث حالة إرسال Meta.');
     } finally {
       setUpdatingPublish(false);
+    }
+  };
+
+  const handleArchiveImages = async () => {
+    if (archivingImages) return;
+    setArchivingImages(true);
+    setFeedbackError(null);
+    try {
+      await onArchiveImages(product);
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : 'تعذر تخفيف صور الأرشيف.');
+    } finally {
+      setArchivingImages(false);
     }
   };
 
@@ -619,17 +640,46 @@ export function ProductDetailModal({
                 </div>
               </div>
 
-              {images.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleDownloadZip}
-                  disabled={zipLoading}
-                  className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#FF4D00] hover:bg-[#E64500] disabled:opacity-60 text-white text-sm font-extrabold transition-colors shadow-xs"
-                >
-                  <Archive className="w-4 h-4" />
-                  {zipLoading ? 'جاري تجهيز الملف...' : `تحميل كل الصور (${images.length})`}
-                </button>
-              )}
+              <div className="flex items-center gap-2 flex-wrap">
+                {product.imagesArchived ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-extrabold">
+                    <Archive className="w-3.5 h-3.5" />
+                    <span>صور مخففة للأرشيف</span>
+                  </span>
+                ) : canArchiveImages ? (
+                  <button
+                    type="button"
+                    disabled={archivingImages}
+                    onClick={() => void handleArchiveImages()}
+                    title="ضغط صور هذا المنتج بعد اكتمال نشره لتوفير مساحة Supabase المجانية"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-xs sm:text-sm font-extrabold transition-colors disabled:opacity-60"
+                  >
+                    {archivingImages ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>جاري التخفيف...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Archive className="w-4 h-4" />
+                        <span>تخفيف صور الأرشيف</span>
+                      </>
+                    )}
+                  </button>
+                ) : null}
+
+                {images.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadZip}
+                    disabled={zipLoading}
+                    className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-[#FF4D00] hover:bg-[#E64500] disabled:opacity-60 text-white text-sm font-extrabold transition-colors shadow-xs"
+                  >
+                    <Archive className="w-4 h-4" />
+                    {zipLoading ? 'جاري تجهيز الملف...' : `تحميل كل الصور (${images.length})`}
+                  </button>
+                )}
+              </div>
             </div>
 
             {images.length === 0 ? (

@@ -37,6 +37,7 @@ export interface Product {
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
+  imagesArchived?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -54,6 +55,7 @@ export interface ProductDraft {
   metaStatus: MetaPublishStatus;
   metaRequestId?: string;
   metaRequestedAt?: string;
+  imagesArchived?: boolean;
 }
 
 export interface CloudSettings {

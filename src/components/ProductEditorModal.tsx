@@ -180,6 +180,9 @@ export function ProductEditorModal({
       const storePublished = initialProduct?.storePublished ?? false;
       const normalizedSchedule = normalizeScheduledAt(scheduledAt);
       const nextMetaStatus = initialProduct?.metaStatus ?? (socialPublished ? 'scheduled' : 'draft');
+      const initialImageIds = new Set((initialProduct?.images ?? []).map((img) => img.id));
+      const addedNewImages = images.some((img) => !initialImageIds.has(img.id));
+      const nextImagesArchived = addedNewImages ? false : Boolean(initialProduct?.imagesArchived);
       await onSave(
         {
           name: name.trim(),
@@ -192,6 +195,7 @@ export function ProductEditorModal({
           isPublished: computeIsPublished(publishTarget, socialPublished, storePublished),
           scheduledAt: normalizedSchedule,
           metaStatus: nextMetaStatus,
+          imagesArchived: nextImagesArchived,
           ...(initialProduct?.metaRequestId ? { metaRequestId: initialProduct.metaRequestId } : {}),
           ...(initialProduct?.metaRequestedAt ? { metaRequestedAt: initialProduct.metaRequestedAt } : {}),
         },
@@ -529,7 +533,7 @@ export function ProductEditorModal({
                 صور المنتج ({images.length})
               </label>
               <span className="text-xs font-semibold text-slate-500">
-                أول صورة هي الغلاف • ضغط تلقائي ذكي للصور الكبيرة
+                أول صورة هي الغلاف • رفع بالجودة الأصلية ١٠٠٪
               </span>
             </div>
 

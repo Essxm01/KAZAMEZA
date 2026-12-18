@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Archive,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -34,29 +35,33 @@ export interface PublishStatePatch {
 
 interface ProductCardProps {
   product: Product;
+  cloudMode: boolean;
   onOpen: (product: Product) => void;
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
   onUpdatePublishState: (product: Product, nextState: PublishStatePatch) => Promise<void>;
   onRequestMetaPublish: (product: Product) => Promise<void>;
   onCancelMetaPublish: (product: Product) => Promise<void>;
+  onArchiveImages: (product: Product) => Promise<void>;
 }
 
 export function ProductCard({
   product,
+  cloudMode,
   onOpen,
   onEdit,
   onDelete,
   onUpdatePublishState,
   onRequestMetaPublish,
   onCancelMetaPublish,
+  onArchiveImages,
 }: ProductCardProps) {
   const images = product.images;
   const hasMultiple = images.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [updatingKey, setUpdatingKey] = useState<'target' | 'social' | 'store' | 'meta' | null>(null);
+  const [updatingKey, setUpdatingKey] = useState<'target' | 'social' | 'store' | 'meta' | 'archive' | null>(null);
   const [copiedPlatform, setCopiedPlatform] = useState<PlatformKey | null>(null);
 
   const targetMeta = getPublishTargetMeta(product.publishTarget);
@@ -65,6 +70,9 @@ export function ProductCard({
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
     Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt));
+  const hasCloudImages = product.images.some((img) => Boolean(img.path));
+  const canArchiveImages =
+    cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
   const partialStatusLabel =
     product.publishTarget === 'social_store' && !product.isPublished
       ? product.socialPublished && !product.storePublished
@@ -158,6 +166,17 @@ export function ProductCard({
       } else {
         await onCancelMetaPublish(product);
       }
+    } finally {
+      setUpdatingKey(null);
+    }
+  };
+
+  const handleArchiveClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    if (updatingKey) return;
+    setUpdatingKey('archive');
+    try {
+      await onArchiveImages(product);
     } finally {
       setUpdatingKey(null);
     }
@@ -505,6 +524,33 @@ export function ProductCard({
               <span>جاهز للنشر على Meta</span>
             </button>
           )}
+          {/* Optional Archive Lightening (strictly after full publication) */}
+          {product.imagesArchived ? (
+            <div className="w-full py-1 px-2.5 rounded-xl bg-slate-200/70 text-slate-600 text-[10.5px] font-extrabold flex items-center justify-center gap-1.5">
+              <Archive className="w-3 h-3 shrink-0" />
+              <span>صور مخففة للأرشيف</span>
+            </div>
+          ) : canArchiveImages ? (
+            <button
+              type="button"
+              disabled={updatingKey !== null}
+              onClick={(e) => void handleArchiveClick(e)}
+              title="ضغط صور هذا المنتج بعد اكتمال نشره لتوفير مساحة Supabase المجانية"
+              className="w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-teal-50 border border-slate-200/90 hover:border-teal-300 text-slate-700 hover:text-teal-800 text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+            >
+              {updatingKey === 'archive' ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-600" />
+                  <span>جاري تخفيف صور الأرشيف...</span>
+                </>
+              ) : (
+                <>
+                  <Archive className="w-3.5 h-3.5 text-teal-600" />
+                  <span>تخفيف صور الأرشيف</span>
+                </>
+              )}
+            </button>
+          ) : null}
         </div>
 
         {/* 2 Full Actionable Platform Copy Buttons */}

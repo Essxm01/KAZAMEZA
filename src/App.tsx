@@ -30,6 +30,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { StorageUsageBar } from './components/StorageUsageBar';
 import { PLATFORMS, PUBLISH_TARGETS } from './constants/platforms';
 import {
+  archiveProductImages,
   cancelMetaPublishRequest,
   createProduct,
   deleteProduct,
@@ -281,6 +282,7 @@ export function App() {
           ...nextState,
           scheduledAt: product.scheduledAt,
           metaStatus: nextMetaStatus,
+          imagesArchived: Boolean(product.imagesArchived),
           ...(product.metaRequestId ? { metaRequestId: product.metaRequestId } : {}),
           ...(product.metaRequestedAt ? { metaRequestedAt: product.metaRequestedAt } : {}),
         },
@@ -331,6 +333,35 @@ export function App() {
       setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر إلغاء طلب Meta.');
+    }
+  };
+
+  const handleArchiveProductImages = async (product: Product) => {
+    setError(null);
+    setNoticeBanner(null);
+    try {
+      const { product: updated, savedBytes, archivedCount } = await archiveProductImages(
+        product,
+        cloudSettings,
+      );
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+      void refreshStorageUsage();
+      const savedMB = savedBytes / (1024 * 1024);
+      const savedText =
+        savedBytes >= 1024 * 1024
+          ? `${savedMB.toFixed(2)} MB`
+          : savedBytes > 0
+            ? `${Math.round(savedBytes / 1024)} KB`
+            : '';
+      setNoticeBanner({
+        type: 'info',
+        text:
+          archivedCount > 0 && savedText
+            ? `تم تخفيف صور الأرشيف للمنتج «${product.name}» بنجاح وتوفير ${savedText} من مساحة Supabase.`
+            : `تم تأكيد أرشفة صور المنتج «${product.name}» بنجاح (الصور خفيفة بالفعل).`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تخفيف صور الأرشيف.');
     }
   };
 
@@ -772,6 +803,7 @@ export function App() {
               <ProductCard
                 key={product.id}
                 product={product}
+                cloudMode={cloudMode}
                 onOpen={(p) => setActiveProductId(p.id)}
                 onEdit={(p) => {
                   setEditorNotice(null);
@@ -781,6 +813,7 @@ export function App() {
                 onUpdatePublishState={handleUpdatePublishState}
                 onRequestMetaPublish={handleRequestMetaPublish}
                 onCancelMetaPublish={handleCancelMetaPublish}
+                onArchiveImages={handleArchiveProductImages}
               />
             ))}
           </section>
@@ -793,6 +826,7 @@ export function App() {
           key={activeProduct.id}
           product={activeProduct}
           platformLinks={cloudSettings.platformLinks}
+          cloudMode={cloudMode}
           onClose={() => setActiveProductId(null)}
           onEdit={(p) => {
             setActiveProductId(null);
@@ -803,6 +837,7 @@ export function App() {
           onUpdatePublishState={handleUpdatePublishState}
           onRequestMetaPublish={handleRequestMetaPublish}
           onCancelMetaPublish={handleCancelMetaPublish}
+          onArchiveImages={handleArchiveProductImages}
         />
       )}
 

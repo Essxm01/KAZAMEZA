@@ -30,41 +30,37 @@ export async function compressImageToDataUrl(
   }
 }
 
-const CLOUD_SMALL_FILE_THRESHOLD_BYTES = 350 * 1024;
+export interface ArchiveImageResult {
+  file: File | null;
+  originalBytes: number;
+  archivedBytes: number;
+}
 
 /**
- * Smart compression before uploading to Supabase Storage:
- * - Preserves SVG files as-is.
- * - Preserves already-small files (<= 350 KB and <= 1600px on both sides).
- * - Resizes larger images to max 1600px and encodes as high-quality JPEG (0.86)
- *   for 80-90% storage/bandwidth savings and full Instagram/Facebook Graph API compatibility.
+ * Compresses an already-uploaded product image URL into a lightweight archive JPEG
+ * (max 900px, quality 0.78) to free up Supabase Storage after publishing is complete.
+ * Skips SVG images or images that are already smaller and <= 900px.
  */
-export async function compressImageForCloudUpload(
-  file: File,
-  maxDimension = 1600,
-  quality = 0.86,
-): Promise<File> {
-  if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
-    return file;
+export async function compressImageUrlForArchive(
+  imageUrl: string,
+  imageName: string,
+  maxDimension = 900,
+  quality = 0.78,
+): Promise<ArchiveImageResult> {
+  if (/\.svg$/i.test(imageName) || /\.svg(\?|$)/i.test(imageUrl)) {
+    return { file: null, originalBytes: 0, archivedBytes: 0 };
   }
 
-  const objectUrl = URL.createObjectURL(file);
+  const blob = await urlToBlob(imageUrl);
+  if (blob.type === 'image/svg+xml') {
+    return { file: null, originalBytes: blob.size, archivedBytes: blob.size };
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
   try {
     const img = await loadImage(objectUrl);
     const origW = img.naturalWidth || img.width;
     const origH = img.naturalHeight || img.height;
-
-    const alreadyCompact =
-      file.size <= CLOUD_SMALL_FILE_THRESHOLD_BYTES &&
-      origW > 0 &&
-      origH > 0 &&
-      origW <= maxDimension &&
-      origH <= maxDimension;
-
-    if (alreadyCompact) {
-      return file;
-    }
-
     const { width, height } = fitDimensions(origW, origH, maxDimension);
     const wasResized = width !== origW || height !== origH;
 
@@ -73,10 +69,9 @@ export async function compressImageForCloudUpload(
     canvas.height = height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      return file;
+      throw new Error('تعذر تهيئة معالج الصور في المتصفح.');
     }
 
-    // Fill white background before drawing in case source image has alpha transparency
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
@@ -85,21 +80,24 @@ export async function compressImageForCloudUpload(
       canvas.toBlob(resolve, 'image/jpeg', quality),
     );
     if (!compressedBlob) {
-      return file;
+      throw new Error('تعذر ضغط الصورة للأرشيف.');
     }
 
-    if (!wasResized && compressedBlob.size >= file.size) {
-      return file;
+    if (!wasResized && compressedBlob.size >= blob.size) {
+      return { file: null, originalBytes: blob.size, archivedBytes: blob.size };
     }
 
-    const baseName = file.name.replace(/\.[^.]+$/, '') || 'product-image';
-    return new File([compressedBlob], `${baseName}.jpg`, {
+    const baseName = imageName.replace(/\.[^.]+$/, '') || 'product-archive';
+    const archivedFile = new File([compressedBlob], `${baseName}.jpg`, {
       type: 'image/jpeg',
       lastModified: Date.now(),
     });
-  } catch {
-    // Fallback safely to the original file if browser cannot decode it on canvas
-    return file;
+
+    return {
+      file: archivedFile,
+      originalBytes: blob.size,
+      archivedBytes: compressedBlob.size,
+    };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
