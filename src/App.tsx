@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Cloud,
@@ -10,6 +11,7 @@ import {
   Package,
   Plus,
   Search,
+  Send,
   Settings,
   Share2,
   Store,
@@ -25,11 +27,14 @@ import { ProductCard, type PublishStatePatch } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
+import { StorageUsageBar } from './components/StorageUsageBar';
 import { PLATFORMS, PUBLISH_TARGETS } from './constants/platforms';
 import {
+  cancelMetaPublishRequest,
   createProduct,
   deleteProduct,
   exportProductsJson,
+  fetchCloudStorageUsage,
   fetchProducts,
   fetchRemotePlatformLinks,
   getCurrentUser,
@@ -37,6 +42,7 @@ import {
   isCloudConfigured,
   loadCloudSettings,
   normalizeUrl,
+  requestMetaPublish,
   resetLocalDemoProducts,
   saveCloudSettings,
   saveRemotePlatformLinks,
@@ -50,14 +56,20 @@ import type {
   Product,
   ProductDraft,
   PublishTarget,
+  StorageUsageStats,
 } from './types';
+import { validateProductForMeta } from './utils/scheduleUtils';
 
 export function App() {
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(() => loadCloudSettings());
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [storageUsage, setStorageUsage] = useState<StorageUsageStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [noticeBanner, setNoticeBanner] = useState<{ type: 'info' | 'warn'; text: string } | null>(
+    null,
+  );
 
   const [authChecked, setAuthChecked] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -65,9 +77,11 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [publishFilter, setPublishFilter] = useState<'all' | 'pending' | 'published'>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
+  const [metaPendingOnly, setMetaPendingOnly] = useState(false);
 
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null | undefined>(undefined);
+  const [editorNotice, setEditorNotice] = useState<string | null>(null);
   const [deletingProduct, setDeletingProduct] = useState<Product | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -75,6 +89,12 @@ export function App() {
 
   const cloudMode = isCloudConfigured(cloudSettings);
   const needsAuth = cloudMode && cloudSettings.requireAuth && !userEmail;
+
+  const refreshStorageUsage = useCallback(async (settingsOverride?: CloudSettings) => {
+    const targetSettings = settingsOverride ?? cloudSettings;
+    const usage = await fetchCloudStorageUsage(targetSettings);
+    setStorageUsage(usage);
+  }, [cloudSettings]);
 
   const loadWorkspace = useCallback(async (settings: CloudSettings) => {
     setLoading(true);
@@ -86,6 +106,7 @@ export function App() {
         setAuthChecked(true);
         if (!user) {
           setProducts([]);
+          setStorageUsage(null);
           setLoading(false);
           return;
         }
@@ -94,11 +115,13 @@ export function App() {
         setAuthChecked(true);
       }
 
-      const [list, remoteLinks] = await Promise.all([
+      const [list, remoteLinks, usage] = await Promise.all([
         fetchProducts(settings),
         fetchRemotePlatformLinks(settings),
+        fetchCloudStorageUsage(settings),
       ]);
       setProducts(list);
+      setStorageUsage(usage);
       if (remoteLinks) {
         setCloudSettings((prev) => {
           const merged = { ...prev, platformLinks: remoteLinks };
@@ -125,6 +148,7 @@ export function App() {
           setAuthChecked(true);
           if (!user) {
             setProducts([]);
+            setStorageUsage(null);
             setLoading(false);
             return;
           }
@@ -133,12 +157,14 @@ export function App() {
           setAuthChecked(true);
         }
 
-        const [list, remoteLinks] = await Promise.all([
+        const [list, remoteLinks, usage] = await Promise.all([
           fetchProducts(cloudSettings),
           fetchRemotePlatformLinks(cloudSettings),
+          fetchCloudStorageUsage(cloudSettings),
         ]);
         if (cancelled) return;
         setProducts(list);
+        setStorageUsage(usage);
         if (remoteLinks) {
           setCloudSettings((prev) => {
             const merged = { ...prev, platformLinks: remoteLinks };
@@ -199,12 +225,26 @@ export function App() {
     [products],
   );
 
+  const metaPendingCount = useMemo(
+    () =>
+      products.filter(
+        (p) => !p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval'),
+      ).length,
+    [products],
+  );
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return products.filter((p) => {
       if (publishFilter === 'published' && !p.isPublished) return false;
       if (publishFilter === 'pending' && p.isPublished) return false;
       if (targetFilter !== 'all' && p.publishTarget !== targetFilter) return false;
+      if (
+        metaPendingOnly &&
+        (p.socialPublished || (p.metaStatus !== 'ready' && p.metaStatus !== 'awaiting_approval'))
+      ) {
+        return false;
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -212,9 +252,10 @@ export function App() {
         PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q))
       );
     });
-  }, [products, searchQuery, publishFilter, targetFilter]);
+  }, [products, searchQuery, publishFilter, targetFilter, metaPendingOnly]);
 
   const handleSaveProduct = async (draft: ProductDraft, existingId?: string) => {
+    setEditorNotice(null);
     if (existingId) {
       const updated = await updateProduct(existingId, draft, cloudSettings);
       setProducts((prev) => prev.map((p) => (p.id === existingId ? updated : p)));
@@ -223,15 +264,73 @@ export function App() {
       setProducts((prev) => [created, ...prev]);
       setActiveProductId(created.id);
     }
+    void refreshStorageUsage();
   };
 
   const handleUpdatePublishState = async (product: Product, nextState: PublishStatePatch) => {
     setError(null);
+    const nextMetaStatus = nextState.socialPublished
+      ? 'scheduled'
+      : product.metaStatus === 'scheduled'
+        ? 'draft'
+        : product.metaStatus;
     try {
-      const updated = await updateProductPublishState(product.id, nextState, cloudSettings);
+      const updated = await updateProductPublishState(
+        product.id,
+        {
+          ...nextState,
+          scheduledAt: product.scheduledAt,
+          metaStatus: nextMetaStatus,
+          ...(product.metaRequestId ? { metaRequestId: product.metaRequestId } : {}),
+          ...(product.metaRequestedAt ? { metaRequestedAt: product.metaRequestedAt } : {}),
+        },
+        cloudSettings,
+      );
       setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تحديث حالة وأماكن النشر.');
+    }
+  };
+
+  const handleRequestMetaPublish = async (product: Product) => {
+    setError(null);
+    setNoticeBanner(null);
+
+    const { errors, warnings } = validateProductForMeta(product);
+    if (errors.length > 0) {
+      setActiveProductId(null);
+      setEditorNotice(`قبل إرسال «${product.name}» للنشر على Meta يلزم: ${errors.join(' • ')}`);
+      setEditingProduct(product);
+      return;
+    }
+
+    try {
+      const updated = await requestMetaPublish(product, cloudSettings);
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+      if (warnings.length > 0) {
+        setNoticeBanner({
+          type: 'warn',
+          text: `تم إرسال «${product.name}» إلى Meta بنجاح. ملاحظة: ${warnings.join(' ')}`,
+        });
+      } else {
+        setNoticeBanner({
+          type: 'info',
+          text: `تم إرسال طلب النشر للمنتج «${product.name}» إلى Meta بنجاح.`,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إرسال طلب النشر إلى Meta.');
+    }
+  };
+
+  const handleCancelMetaPublish = async (product: Product) => {
+    setError(null);
+    setNoticeBanner(null);
+    try {
+      const updated = await cancelMetaPublishRequest(product, cloudSettings);
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر إلغاء طلب Meta.');
     }
   };
 
@@ -245,6 +344,7 @@ export function App() {
         setActiveProductId(null);
       }
       setDeletingProduct(null);
+      void refreshStorageUsage();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر حذف المنتج.');
     } finally {
@@ -355,7 +455,10 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => setEditingProduct(null)}
+              onClick={() => {
+                setEditorNotice(null);
+                setEditingProduct(null);
+              }}
               className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl bg-gradient-to-l from-[#FF5500] to-[#F43F00] hover:from-[#EB4E00] hover:to-[#DC3800] active:scale-[0.98] text-white text-xs sm:text-sm font-extrabold shadow-[0_6px_14px_-4px_rgba(255,77,0,0.45)] transition-all"
             >
               <Plus className="w-4 h-4" />
@@ -433,9 +536,12 @@ export function App() {
             <div className="flex items-center gap-1 flex-wrap pt-0.5">
               <button
                 type="button"
-                onClick={() => setTargetFilter('all')}
+                onClick={() => {
+                  setTargetFilter('all');
+                  setMetaPendingOnly(false);
+                }}
                 className={`py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
-                  targetFilter === 'all'
+                  targetFilter === 'all' && !metaPendingOnly
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'bg-[#F3F4F6] text-slate-600 hover:text-slate-900'
                 }`}
@@ -464,6 +570,20 @@ export function App() {
                   </button>
                 );
               })}
+              {(metaPendingCount > 0 || metaPendingOnly) && (
+                <button
+                  type="button"
+                  onClick={() => setMetaPendingOnly((prev) => !prev)}
+                  className={`inline-flex items-center gap-1 py-1 px-2.5 rounded-lg text-[11px] font-extrabold transition-all ${
+                    metaPendingOnly
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                  }`}
+                >
+                  <Send className="w-3 h-3" />
+                  <span>قيد Meta ({metaPendingCount.toLocaleString('ar-EG')})</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -575,8 +695,40 @@ export function App() {
                 style={{ width: `${progressPercent}%` }}
               />
             </div>
+
+            {cloudMode && <StorageUsageBar usage={storageUsage} compact tone="orange" />}
           </div>
         </section>
+
+        {storageUsage && storageUsage.percent > 85 && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-bold flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>
+              تحذير مساحة التخزين: تم استهلاك {storageUsage.totalMB.toFixed(2)} MB من أصل{' '}
+              {storageUsage.limitMB} MB ({Math.round(storageUsage.percent)}%) في باقة Supabase المجانية. يُنصح بحذف صور المنتجات القديمة المنتهية.
+            </span>
+          </div>
+        )}
+
+        {noticeBanner && (
+          <div
+            className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 ${
+              noticeBanner.type === 'warn'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            <span>{noticeBanner.text}</span>
+            <button
+              type="button"
+              onClick={() => setNoticeBanner(null)}
+              aria-label="إغلاق التنبيه"
+              className="p-1 rounded-lg hover:bg-black/5 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
@@ -621,9 +773,14 @@ export function App() {
                 key={product.id}
                 product={product}
                 onOpen={(p) => setActiveProductId(p.id)}
-                onEdit={(p) => setEditingProduct(p)}
+                onEdit={(p) => {
+                  setEditorNotice(null);
+                  setEditingProduct(p);
+                }}
                 onDelete={(p) => setDeletingProduct(p)}
                 onUpdatePublishState={handleUpdatePublishState}
+                onRequestMetaPublish={handleRequestMetaPublish}
+                onCancelMetaPublish={handleCancelMetaPublish}
               />
             ))}
           </section>
@@ -639,10 +796,13 @@ export function App() {
           onClose={() => setActiveProductId(null)}
           onEdit={(p) => {
             setActiveProductId(null);
+            setEditorNotice(null);
             setEditingProduct(p);
           }}
           onOpenPlatformLinks={() => setLinksOpen(true)}
           onUpdatePublishState={handleUpdatePublishState}
+          onRequestMetaPublish={handleRequestMetaPublish}
+          onCancelMetaPublish={handleCancelMetaPublish}
         />
       )}
 
@@ -650,8 +810,14 @@ export function App() {
       {editingProduct !== undefined && (
         <ProductEditorModal
           initialProduct={editingProduct}
+          initialNotice={editorNotice}
           cloudSettings={cloudSettings}
-          onClose={() => setEditingProduct(undefined)}
+          storageUsage={storageUsage}
+          onStorageChanged={() => void refreshStorageUsage()}
+          onClose={() => {
+            setEditorNotice(null);
+            setEditingProduct(undefined);
+          }}
           onSave={handleSaveProduct}
         />
       )}

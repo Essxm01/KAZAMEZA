@@ -1,22 +1,29 @@
 import {
+  AlertTriangle,
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Circle,
+  Clock,
   Copy,
   Edit3,
   Image as ImageIcon,
   Loader2,
   Package,
+  RefreshCw,
+  Send,
   Share2,
   StickyNote,
   Store,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { getPublishTargetMeta, PLATFORMS, PUBLISH_TARGETS } from '../constants/platforms';
 import type { PlatformKey, Product, PublishTarget } from '../types';
+import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
 import { PlatformIcon } from './PlatformIcon';
 
 export interface PublishStatePatch {
@@ -31,6 +38,8 @@ interface ProductCardProps {
   onEdit: (product: Product) => void;
   onDelete: (product: Product) => void;
   onUpdatePublishState: (product: Product, nextState: PublishStatePatch) => Promise<void>;
+  onRequestMetaPublish: (product: Product) => Promise<void>;
+  onCancelMetaPublish: (product: Product) => Promise<void>;
 }
 
 export function ProductCard({
@@ -39,16 +48,23 @@ export function ProductCard({
   onEdit,
   onDelete,
   onUpdatePublishState,
+  onRequestMetaPublish,
+  onCancelMetaPublish,
 }: ProductCardProps) {
   const images = product.images;
   const hasMultiple = images.length > 1;
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [updatingKey, setUpdatingKey] = useState<'target' | 'social' | 'store' | null>(null);
+  const [updatingKey, setUpdatingKey] = useState<'target' | 'social' | 'store' | 'meta' | null>(null);
   const [copiedPlatform, setCopiedPlatform] = useState<PlatformKey | null>(null);
 
   const targetMeta = getPublishTargetMeta(product.publishTarget);
+  const effectiveMetaStatus = product.socialPublished ? 'scheduled' : product.metaStatus;
+  const formattedSchedule = formatArabicSchedule(product.scheduledAt);
+  const scheduleInPast =
+    effectiveMetaStatus === 'draft' &&
+    Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt));
   const partialStatusLabel =
     product.publishTarget === 'social_store' && !product.isPublished
       ? product.socialPublished && !product.storePublished
@@ -124,6 +140,24 @@ export function ProductCard({
     setUpdatingKey(key);
     try {
       await onUpdatePublishState(product, patch);
+    } finally {
+      setUpdatingKey(null);
+    }
+  };
+
+  const handleMetaAction = async (
+    e: React.MouseEvent<HTMLButtonElement>,
+    action: 'request' | 'cancel',
+  ) => {
+    e.stopPropagation();
+    if (updatingKey) return;
+    setUpdatingKey('meta');
+    try {
+      if (action === 'request') {
+        await onRequestMetaPublish(product);
+      } else {
+        await onCancelMetaPublish(product);
+      }
     } finally {
       setUpdatingKey(null);
     }
@@ -364,6 +398,114 @@ export function ProductCard({
             <span className="truncate">{product.notes}</span>
           </div>
         )}
+
+        {/* Schedule & Meta Publish Status Box */}
+        <div className="rounded-2xl bg-[#F6F7F9] border border-slate-200/70 p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            {formattedSchedule ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(product);
+                }}
+                title="تعديل موعد الجدولة"
+                className={`inline-flex items-center gap-1.5 font-bold min-w-0 text-right hover:underline ${
+                  scheduleInPast ? 'text-amber-700' : 'text-slate-700'
+                }`}
+              >
+                <CalendarClock
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    scheduleInPast ? 'text-amber-600' : 'text-[#FF4D00]'
+                  }`}
+                />
+                <span className="truncate">{formattedSchedule}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(product);
+                }}
+                className="inline-flex items-center gap-1.5 font-bold text-slate-500 hover:text-[#FF4D00] transition-colors"
+              >
+                <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                <span>تحديد موعد الجدولة (بتوقيت مصر)</span>
+              </button>
+            )}
+
+            {scheduleInPast && (
+              <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                موعد سابق
+              </span>
+            )}
+          </div>
+
+          {product.images.length > 10 && (
+            <div className="flex items-center gap-1 text-[10.5px] font-bold text-amber-700">
+              <AlertTriangle className="w-3 h-3 shrink-0" />
+              <span>أكثر من ١٠ صور (حد إنستجرام ١٠ صور)</span>
+            </div>
+          )}
+
+          {effectiveMetaStatus === 'scheduled' ? (
+            <div className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold flex items-center justify-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>تمت الجدولة على Meta</span>
+            </div>
+          ) : effectiveMetaStatus === 'ready' ? (
+            <div className="flex items-center justify-between gap-1.5 py-1.5 px-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold min-w-0">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-indigo-600" />
+                <span className="truncate">تم إرسال الطلب إلى Meta...</span>
+              </span>
+              <button
+                type="button"
+                disabled={updatingKey !== null}
+                onClick={(e) => void handleMetaAction(e, 'cancel')}
+                className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white hover:bg-rose-50 border border-indigo-200 hover:border-rose-200 text-[10.5px] font-extrabold text-slate-700 hover:text-rose-700 transition-colors disabled:opacity-60"
+              >
+                <XCircle className="w-3 h-3" />
+                <span>إلغاء الطلب</span>
+              </button>
+            </div>
+          ) : effectiveMetaStatus === 'awaiting_approval' ? (
+            <div className="space-y-1.5">
+              <div className="py-1.5 px-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-extrabold flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <span>بانتظار موافقتك في محادثة Meta</span>
+              </div>
+              <button
+                type="button"
+                disabled={updatingKey !== null}
+                onClick={(e) => void handleMetaAction(e, 'request')}
+                className="w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-orange-50 border border-amber-200 hover:border-orange-300 text-[#FF4D00] text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
+              >
+                {updatingKey === 'meta' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>إعادة الإرسال بعد التعديل</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={updatingKey !== null}
+              onClick={(e) => void handleMetaAction(e, 'request')}
+              className="w-full py-2 px-3 rounded-xl bg-gradient-to-l from-[#FF5500] to-[#F43F00] hover:from-[#EB4E00] hover:to-[#DC3800] active:scale-[0.98] text-white text-xs font-extrabold shadow-xs inline-flex items-center justify-center gap-1.5 transition-all disabled:opacity-60"
+            >
+              {updatingKey === 'meta' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              <span>جاهز للنشر على Meta</span>
+            </button>
+          )}
+        </div>
 
         {/* 2 Full Actionable Platform Copy Buttons */}
         <div className="grid grid-cols-2 gap-2">

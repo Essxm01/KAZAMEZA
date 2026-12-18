@@ -3,18 +3,22 @@ import { computeIsPublished, EMPTY_CONTENT, EMPTY_PLATFORM_LINKS } from '../cons
 import { SAMPLE_PRODUCTS } from '../data/sampleProducts';
 import type {
   CloudSettings,
+  MetaPublishStatus,
   PlatformContent,
   PlatformLinks,
   Product,
   ProductDraft,
   ProductImage,
   PublishTarget,
+  StorageUsageStats,
 } from '../types';
-import { compressImageToDataUrl } from '../utils/imageUtils';
+import { compressImageForCloudUpload, compressImageToDataUrl } from '../utils/imageUtils';
+import { normalizeScheduledAt } from '../utils/scheduleUtils';
 
 const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
 const CLOUD_SETTINGS_KEY = 'pch_cloud_settings_v1';
 const STORAGE_BUCKET = 'product-images';
+const FREE_STORAGE_LIMIT_MB = 1024;
 
 const DEFAULT_WORKSPACE_NAME = 'Kazameza | Social';
 const LEGACY_WORKSPACE_NAMES = new Set([
@@ -28,6 +32,10 @@ interface SupabasePublishedPayload {
   target?: PublishTarget;
   social?: boolean;
   store?: boolean;
+  scheduledAt?: string | null;
+  metaStatus?: MetaPublishStatus;
+  metaRequestId?: string;
+  metaRequestedAt?: string;
 }
 
 interface SupabaseProductRow {
@@ -45,6 +53,15 @@ function isPublishTarget(value: unknown): value is PublishTarget {
   return value === 'social_store' || value === 'social';
 }
 
+function isMetaPublishStatus(value: unknown): value is MetaPublishStatus {
+  return (
+    value === 'draft' ||
+    value === 'ready' ||
+    value === 'awaiting_approval' ||
+    value === 'scheduled'
+  );
+}
+
 function parsePublishState(
   rawPublished?: SupabasePublishedPayload | null,
   fallback?: {
@@ -52,12 +69,20 @@ function parsePublishState(
     socialPublished?: unknown;
     storePublished?: unknown;
     isPublished?: unknown;
+    scheduledAt?: unknown;
+    metaStatus?: unknown;
+    metaRequestId?: unknown;
+    metaRequestedAt?: unknown;
   },
 ): {
   publishTarget: PublishTarget;
   socialPublished: boolean;
   storePublished: boolean;
   isPublished: boolean;
+  scheduledAt: string | null;
+  metaStatus: MetaPublishStatus;
+  metaRequestId?: string;
+  metaRequestedAt?: string;
 } {
   const publishTarget: PublishTarget = isPublishTarget(fallback?.publishTarget)
     ? fallback.publishTarget
@@ -83,20 +108,70 @@ function parsePublishState(
           : false;
 
   const isPublished = computeIsPublished(publishTarget, socialPublished, storePublished);
-  return { publishTarget, socialPublished, storePublished, isPublished };
+  const scheduledAt =
+    normalizeScheduledAt(fallback?.scheduledAt) ??
+    normalizeScheduledAt(rawPublished?.scheduledAt) ??
+    null;
+
+  const explicitMetaStatus = isMetaPublishStatus(fallback?.metaStatus)
+    ? fallback.metaStatus
+    : isMetaPublishStatus(rawPublished?.metaStatus)
+      ? rawPublished.metaStatus
+      : null;
+
+  const metaStatus: MetaPublishStatus =
+    explicitMetaStatus ?? (socialPublished ? 'scheduled' : 'draft');
+
+  const metaRequestId =
+    typeof fallback?.metaRequestId === 'string' && fallback.metaRequestId.trim()
+      ? fallback.metaRequestId.trim()
+      : typeof rawPublished?.metaRequestId === 'string' && rawPublished.metaRequestId.trim()
+        ? rawPublished.metaRequestId.trim()
+        : undefined;
+
+  const metaRequestedAt =
+    typeof fallback?.metaRequestedAt === 'string' && fallback.metaRequestedAt.trim()
+      ? fallback.metaRequestedAt.trim()
+      : typeof rawPublished?.metaRequestedAt === 'string' && rawPublished.metaRequestedAt.trim()
+        ? rawPublished.metaRequestedAt.trim()
+        : undefined;
+
+  return {
+    publishTarget,
+    socialPublished,
+    storePublished,
+    isPublished,
+    scheduledAt,
+    metaStatus,
+    ...(metaRequestId ? { metaRequestId } : {}),
+    ...(metaRequestedAt ? { metaRequestedAt } : {}),
+  };
 }
 
 function serializePublishState(state: {
   publishTarget: PublishTarget;
   socialPublished: boolean;
   storePublished: boolean;
+  scheduledAt: string | null;
+  metaStatus: MetaPublishStatus;
+  metaRequestId?: string;
+  metaRequestedAt?: string;
 }): SupabasePublishedPayload {
-  return {
+  const payload: SupabasePublishedPayload = {
     done: computeIsPublished(state.publishTarget, state.socialPublished, state.storePublished),
     target: state.publishTarget,
     social: state.socialPublished,
     store: state.storePublished,
+    scheduledAt: normalizeScheduledAt(state.scheduledAt),
+    metaStatus: state.metaStatus,
   };
+  if (state.metaRequestId) {
+    payload.metaRequestId = state.metaRequestId;
+  }
+  if (state.metaRequestedAt) {
+    payload.metaRequestedAt = state.metaRequestedAt;
+  }
+  return payload;
 }
 
 export function getEnvDefaults(): {
@@ -226,6 +301,10 @@ function loadLocalProducts(): Product[] {
         socialPublished: item.socialPublished,
         storePublished: item.storePublished,
         isPublished: item.isPublished,
+        scheduledAt: item.scheduledAt,
+        metaStatus: item.metaStatus,
+        metaRequestId: item.metaRequestId,
+        metaRequestedAt: item.metaRequestedAt,
       });
       return {
         id: String(item.id || `prod-${Date.now()}`),
@@ -358,13 +437,17 @@ export async function uploadProductImageFile(
     };
   }
 
+  const preparedFile = await compressImageForCloudUpload(file);
   const cleanExt =
-    (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    (preparedFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
   const storagePath = `products/${Date.now()}-${id}.${cleanExt}`;
 
   const { error: uploadError } = await client.storage
     .from(STORAGE_BUCKET)
-    .upload(storagePath, file, { upsert: false });
+    .upload(storagePath, preparedFile, {
+      upsert: false,
+      contentType: preparedFile.type || undefined,
+    });
 
   if (uploadError) {
     throw new Error(`فشل رفع الصورة إلى السحابة: ${uploadError.message}`);
@@ -373,10 +456,60 @@ export async function uploadProductImageFile(
   const { data: publicUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
   return {
     id,
-    name: file.name,
+    name: preparedFile.name,
     url: publicUrlData.publicUrl,
     path: storagePath,
   };
+}
+
+export async function fetchCloudStorageUsage(
+  settings: CloudSettings,
+): Promise<StorageUsageStats | null> {
+  const client = getSupabaseClient(settings);
+  if (!client) return null;
+
+  try {
+    let totalBytes = 0;
+    let fileCount = 0;
+    let offset = 0;
+    const pageSize = 1000;
+
+    while (true) {
+      const { data, error } = await client.storage
+        .from(STORAGE_BUCKET)
+        .list('products', { limit: pageSize, offset });
+
+      if (error) {
+        console.warn('Could not read storage usage:', error.message);
+        return null;
+      }
+
+      const items = data ?? [];
+      for (const item of items) {
+        const size = Number((item.metadata as { size?: number } | null)?.size ?? 0);
+        if (size > 0 || item.id) {
+          totalBytes += Number.isFinite(size) ? size : 0;
+          fileCount += 1;
+        }
+      }
+
+      if (items.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    const totalMB = totalBytes / (1024 * 1024);
+    const percent = Math.min(100, (totalMB / FREE_STORAGE_LIMIT_MB) * 100);
+    return {
+      totalBytes,
+      totalMB,
+      limitMB: FREE_STORAGE_LIMIT_MB,
+      percent,
+      fileCount,
+    };
+  } catch (err) {
+    console.warn('Could not calculate storage usage:', err);
+    return null;
+  }
 }
 
 export async function createProduct(draft: ProductDraft, settings: CloudSettings): Promise<Product> {
@@ -479,13 +612,19 @@ export async function updateProduct(
   return mapRowToProduct(data as SupabaseProductRow);
 }
 
+export interface PublishStateUpdate {
+  publishTarget: PublishTarget;
+  socialPublished: boolean;
+  storePublished: boolean;
+  scheduledAt: string | null;
+  metaStatus: MetaPublishStatus;
+  metaRequestId?: string;
+  metaRequestedAt?: string;
+}
+
 export async function updateProductPublishState(
   id: string,
-  nextState: {
-    publishTarget: PublishTarget;
-    socialPublished: boolean;
-    storePublished: boolean;
-  },
+  nextState: PublishStateUpdate,
   settings: CloudSettings,
 ): Promise<Product> {
   const now = new Date().toISOString();
@@ -494,6 +633,10 @@ export async function updateProductPublishState(
     nextState.socialPublished,
     nextState.storePublished,
   );
+  const normalizedState: PublishStateUpdate = {
+    ...nextState,
+    scheduledAt: normalizeScheduledAt(nextState.scheduledAt),
+  };
   const client = getSupabaseClient(settings);
 
   if (!client) {
@@ -501,7 +644,7 @@ export async function updateProductPublishState(
     let updatedItem: Product | null = null;
     const next = current.map((p) => {
       if (p.id !== id) return p;
-      updatedItem = { ...p, ...nextState, isPublished, updatedAt: now };
+      updatedItem = { ...p, ...normalizedState, isPublished, updatedAt: now };
       return updatedItem;
     });
     if (!updatedItem) throw new Error('المنتج غير موجود.');
@@ -511,7 +654,7 @@ export async function updateProductPublishState(
 
   const { data, error } = await client
     .from('products')
-    .update({ published: serializePublishState(nextState), updated_at: now })
+    .update({ published: serializePublishState(normalizedState), updated_at: now })
     .eq('id', id)
     .select()
     .single();
@@ -521,6 +664,50 @@ export async function updateProductPublishState(
   }
 
   return mapRowToProduct(data as SupabaseProductRow);
+}
+
+export function generateMetaRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `meta-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function requestMetaPublish(
+  product: Product,
+  settings: CloudSettings,
+): Promise<Product> {
+  const now = new Date().toISOString();
+  return updateProductPublishState(
+    product.id,
+    {
+      publishTarget: product.publishTarget,
+      socialPublished: product.socialPublished,
+      storePublished: product.storePublished,
+      scheduledAt: normalizeScheduledAt(product.scheduledAt),
+      metaStatus: 'ready',
+      metaRequestId: generateMetaRequestId(),
+      metaRequestedAt: now,
+    },
+    settings,
+  );
+}
+
+export async function cancelMetaPublishRequest(
+  product: Product,
+  settings: CloudSettings,
+): Promise<Product> {
+  return updateProductPublishState(
+    product.id,
+    {
+      publishTarget: product.publishTarget,
+      socialPublished: product.socialPublished,
+      storePublished: product.storePublished,
+      scheduledAt: normalizeScheduledAt(product.scheduledAt),
+      metaStatus: 'draft',
+    },
+    settings,
+  );
 }
 
 export async function deleteStorageImages(
@@ -585,6 +772,10 @@ export function importLocalProductsJson(jsonText: string): Product[] {
       socialPublished: item.socialPublished,
       storePublished: item.storePublished,
       isPublished: item.isPublished,
+      scheduledAt: item.scheduledAt,
+      metaStatus: item.metaStatus,
+      metaRequestId: item.metaRequestId,
+      metaRequestedAt: item.metaRequestedAt,
     });
     return {
       id: String(item.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`),

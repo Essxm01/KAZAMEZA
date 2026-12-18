@@ -2,6 +2,16 @@ export type PlatformKey = 'instagram' | 'facebook';
 
 export type PublishTarget = 'social_store' | 'social';
 
+export type MetaPublishStatus = 'draft' | 'ready' | 'awaiting_approval' | 'scheduled';
+
+export interface StorageUsageStats {
+  totalBytes: number;
+  totalMB: number;
+  limitMB: number;
+  percent: number;
+  fileCount: number;
+}
+
 export interface ProductImage {
   id: string;
   url: string;
@@ -23,6 +33,10 @@ export interface Product {
   socialPublished: boolean;
   storePublished: boolean;
   isPublished: boolean;
+  scheduledAt: string | null;
+  metaStatus: MetaPublishStatus;
+  metaRequestId?: string;
+  metaRequestedAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -36,6 +50,10 @@ export interface ProductDraft {
   socialPublished: boolean;
   storePublished: boolean;
   isPublished: boolean;
+  scheduledAt: string | null;
+  metaStatus: MetaPublishStatus;
+  metaRequestId?: string;
+  metaRequestedAt?: string;
 }
 
 export interface CloudSettings {

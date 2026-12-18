@@ -1,17 +1,20 @@
 import {
+  AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CopyCheck,
   ExternalLink,
   Loader2,
   Save,
   Share2,
+  Sparkles,
   Star,
   Store,
   Trash2,
   UploadCloud,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   computeIsPublished,
   EMPTY_CONTENT,
@@ -26,19 +29,33 @@ import type {
   ProductDraft,
   ProductImage,
   PublishTarget,
+  StorageUsageStats,
 } from '../types';
+import {
+  formatArabicSchedule,
+  getEgyptSchedulePresets,
+  isScheduledInPast,
+  normalizeScheduledAt,
+} from '../utils/scheduleUtils';
 import { PlatformIcon } from './PlatformIcon';
+import { StorageUsageBar } from './StorageUsageBar';
 
 interface ProductEditorModalProps {
   initialProduct?: Product | null;
+  initialNotice?: string | null;
   cloudSettings: CloudSettings;
+  storageUsage: StorageUsageStats | null;
+  onStorageChanged?: () => void;
   onClose: () => void;
   onSave: (draft: ProductDraft, existingId?: string) => Promise<void>;
 }
 
 export function ProductEditorModal({
   initialProduct,
+  initialNotice,
   cloudSettings,
+  storageUsage,
+  onStorageChanged,
   onClose,
   onSave,
 }: ProductEditorModalProps) {
@@ -47,10 +64,15 @@ export function ProductEditorModal({
   const [publishTarget, setPublishTarget] = useState<PublishTarget>(
     initialProduct?.publishTarget ?? 'social_store',
   );
+  const [scheduledAt, setScheduledAt] = useState<string>(initialProduct?.scheduledAt ?? '');
   const [images, setImages] = useState<ProductImage[]>(initialProduct?.images ?? []);
   const [content, setContent] = useState(
     initialProduct?.content ? { ...initialProduct.content } : { ...EMPTY_CONTENT },
   );
+
+  const schedulePresets = useMemo(() => getEgyptSchedulePresets(), []);
+  const scheduleInPast = Boolean(scheduledAt && isScheduledInPast(scheduledAt));
+  const formattedSchedule = formatArabicSchedule(scheduledAt || null);
 
   const [mobilePlatformTab, setMobilePlatformTab] = useState<PlatformKey>('instagram');
   const [uploadingImages, setUploadingImages] = useState(false);
@@ -64,10 +86,12 @@ export function ProductEditorModal({
     if (sessionUploadedPathsRef.current.size > 0) {
       const unsavedPaths = Array.from(sessionUploadedPathsRef.current);
       sessionUploadedPathsRef.current.clear();
-      void deleteStorageImages(unsavedPaths, cloudSettings);
+      void deleteStorageImages(unsavedPaths, cloudSettings).finally(() => {
+        onStorageChanged?.();
+      });
     }
     onClose();
-  }, [cloudSettings, onClose]);
+  }, [cloudSettings, onClose, onStorageChanged]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -97,6 +121,9 @@ export function ProductEditorModal({
         uploaded.push(img);
       }
       setImages((prev) => [...prev, ...uploaded]);
+      if (uploaded.some((img) => Boolean(img.path))) {
+        onStorageChanged?.();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'حدث خطأ أثناء رفع الصور.');
     } finally {
@@ -119,7 +146,9 @@ export function ProductEditorModal({
     setImages((prev) => prev.filter((img) => img.id !== id));
     if (target?.path && sessionUploadedPathsRef.current.has(target.path)) {
       sessionUploadedPathsRef.current.delete(target.path);
-      void deleteStorageImages([target.path], cloudSettings);
+      void deleteStorageImages([target.path], cloudSettings).finally(() => {
+        onStorageChanged?.();
+      });
     }
   };
 
@@ -149,6 +178,8 @@ export function ProductEditorModal({
     try {
       const socialPublished = initialProduct?.socialPublished ?? false;
       const storePublished = initialProduct?.storePublished ?? false;
+      const normalizedSchedule = normalizeScheduledAt(scheduledAt);
+      const nextMetaStatus = initialProduct?.metaStatus ?? (socialPublished ? 'scheduled' : 'draft');
       await onSave(
         {
           name: name.trim(),
@@ -159,6 +190,10 @@ export function ProductEditorModal({
           socialPublished,
           storePublished,
           isPublished: computeIsPublished(publishTarget, socialPublished, storePublished),
+          scheduledAt: normalizedSchedule,
+          metaStatus: nextMetaStatus,
+          ...(initialProduct?.metaRequestId ? { metaRequestId: initialProduct.metaRequestId } : {}),
+          ...(initialProduct?.metaRequestedAt ? { metaRequestedAt: initialProduct.metaRequestedAt } : {}),
         },
         initialProduct?.id,
       );
@@ -172,7 +207,9 @@ export function ProductEditorModal({
           .map((img) => img.path)
           .filter((p): p is string => typeof p === 'string' && p.length > 0 && !keptPaths.has(p));
         if (removedInitialPaths.length > 0) {
-          void deleteStorageImages(removedInitialPaths, cloudSettings);
+          void deleteStorageImages(removedInitialPaths, cloudSettings).finally(() => {
+            onStorageChanged?.();
+          });
         }
       }
 
@@ -304,6 +341,13 @@ export function ProductEditorModal({
 
         {/* Form Body */}
         <div className="p-3.5 sm:p-6 overflow-y-auto custom-scrollbar space-y-4 sm:space-y-5 flex-1">
+          {initialNotice && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm font-semibold flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{initialNotice}</span>
+            </div>
+          )}
+
           {error && (
             <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-semibold">
               {error}
@@ -388,14 +432,117 @@ export function ProductEditorModal({
             </div>
           </div>
 
+          {/* Meta Scheduling Section (Egypt Time) */}
+          <div className="bento-card rounded-[24px] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-orange-50 text-[#FF4D00] flex items-center justify-center shrink-0">
+                  <CalendarClock className="w-4 h-4" />
+                </span>
+                <div>
+                  <label
+                    htmlFor="product-scheduled-at"
+                    className="block text-xs sm:text-sm font-extrabold text-slate-900"
+                  >
+                    موعد النشر والجدولة على Meta (بتوقيت مصر)
+                  </label>
+                  <span className="block text-[11px] text-slate-500">
+                    اختر الوقت المناسب أو اضغط على أحد أوقات الذروة المقترحة
+                  </span>
+                </div>
+              </div>
+
+              {scheduledAt && (
+                <button
+                  type="button"
+                  onClick={() => setScheduledAt('')}
+                  className="text-xs font-bold text-slate-500 hover:text-rose-600 transition-colors"
+                >
+                  مسح الموعد
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+              <div className="md:col-span-5">
+                <input
+                  id="product-scheduled-at"
+                  type="datetime-local"
+                  dir="ltr"
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className={`w-full rounded-2xl border px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 transition-colors ${
+                    scheduleInPast
+                      ? 'border-amber-300 bg-amber-50/70 focus:bg-white focus:ring-amber-500'
+                      : 'border-slate-200 bg-[#F6F7F9] focus:bg-white focus:ring-[#FF4D00]'
+                  }`}
+                />
+              </div>
+
+              <div className="md:col-span-7 flex flex-wrap gap-1.5">
+                {schedulePresets.map((preset) => {
+                  const isPicked = scheduledAt === preset.value;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setScheduledAt(preset.value)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold transition-all ${
+                        isPicked
+                          ? 'bg-[#FF4D00] border-[#FF4D00] text-white shadow-xs'
+                          : 'bg-[#F6F7F9] hover:bg-orange-50 border-slate-200/80 hover:border-orange-200 text-slate-700 hover:text-[#FF4D00]'
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                      <span>{preset.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {formattedSchedule && (
+              <div
+                className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 ${
+                  scheduleInPast
+                    ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                    : 'bg-emerald-50/80 border border-emerald-200/80 text-emerald-800'
+                }`}
+              >
+                <span>
+                  الموعد المختار: <strong>{formattedSchedule}</strong> (بتوقيت مصر)
+                </span>
+                {scheduleInPast && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-amber-700 shrink-0">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>الموعد في الماضي</span>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Images Upload Section */}
           <div className="bento-card rounded-[24px] p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm font-extrabold text-slate-900">
                 صور المنتج ({images.length})
               </label>
-              <span className="text-xs font-semibold text-slate-500">أول صورة هي الغلاف</span>
+              <span className="text-xs font-semibold text-slate-500">
+                أول صورة هي الغلاف • ضغط تلقائي ذكي للصور الكبيرة
+              </span>
             </div>
+
+            <StorageUsageBar usage={storageUsage} />
+
+            {images.length > 10 && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  تنبيه لطيف: يحتوي المنتج على {images.length.toLocaleString('ar-EG')} صورة، وحد إنستجرام الأقصى هو ١٠ صور في المنشور الواحد.
+                </span>
+              </div>
+            )}
 
             <div
               onDragOver={(e) => {
