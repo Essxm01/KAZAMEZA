@@ -311,3 +311,40 @@ export function validateProductForMeta(product: {
 
   return { errors, warnings, firstMissingTab };
 }
+
+export type SocialLifecycleState =
+  | 'published_live'
+  | 'scheduled_future'
+  | 'meta_pending'
+  | 'unpublished';
+
+export function getSocialLifecycleState(
+  product: {
+    socialPublished: boolean;
+    metaStatus: string;
+    scheduledAt: string | null;
+  },
+  now: Date = new Date(),
+): SocialLifecycleState {
+  if (product.socialPublished) {
+    if (product.scheduledAt && !isScheduledInPast(product.scheduledAt, now)) {
+      return 'scheduled_future';
+    }
+    return 'published_live';
+  }
+  if (product.metaStatus === 'ready' || product.metaStatus === 'awaiting_approval') {
+    return 'meta_pending';
+  }
+  return 'unpublished';
+}
+
+export function getFacebookPostUrl(fbPostId?: string): string | null {
+  if (!fbPostId || !fbPostId.trim()) return null;
+  const trimmed = fbPostId.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const parts = trimmed.split('_');
+  if (parts.length === 2 && /^\d+$/.test(parts[0]) && /^\d+$/.test(parts[1])) {
+    return `https://www.facebook.com/${parts[0]}/posts/${parts[1]}`;
+  }
+  return `https://www.facebook.com/${encodeURIComponent(trimmed)}`;
+}

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  ExternalLink,
   Eye,
   Film,
   Image as ImageIcon,
@@ -23,7 +24,12 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { Product, PublishTarget } from '../types';
 import { formatBytesShort, isVideoMedia } from '../utils/imageUtils';
-import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
+import {
+  formatArabicSchedule,
+  getFacebookPostUrl,
+  getSocialLifecycleState,
+  isScheduledInPast,
+} from '../utils/scheduleUtils';
 import { getStoreSummaryDisplay } from '../utils/storeUtils';
 import type { EditorTab } from './ProductEditorModal';
 
@@ -36,6 +42,7 @@ export interface PublishStatePatch {
 interface ProductCardProps {
   product: Product;
   cloudMode: boolean;
+  now?: Date;
   onOpen: (product: Product) => void;
   onEdit: (product: Product, initialTab?: EditorTab) => void;
   onDelete: (product: Product) => void;
@@ -48,6 +55,7 @@ interface ProductCardProps {
 export function ProductCard({
   product,
   cloudMode,
+  now,
   onOpen,
   onEdit,
   onDelete,
@@ -75,10 +83,14 @@ export function ProductCard({
   );
   const effectiveMetaStatus =
     product.socialPublished && !isReschedulePending ? 'scheduled' : product.metaStatus;
+  const socialState = isReschedulePending
+    ? 'meta_pending'
+    : getSocialLifecycleState(product, now);
+  const fbPostUrl = getFacebookPostUrl(product.fbPostId);
   const formattedSchedule = formatArabicSchedule(product.scheduledAt);
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
-    Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt));
+    Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt, now));
   const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
   const videoCount = product.images.filter((img) => isVideoMedia(img)).length;
   const canArchiveImages =
@@ -263,24 +275,39 @@ export function ProductCard({
             )}
           </div>
 
-          {/* Top-right: single calm badge */}
+          {/* Top-right: clear lifecycle status badge */}
           <div className="absolute top-2.5 right-2.5 pointer-events-none z-10">
             {product.isPublished ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50/95 text-emerald-700 border border-emerald-200/90 backdrop-blur-md shadow-2xs">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600/95 text-white backdrop-blur-md shadow-2xs">
                 <CheckCircle2 className="w-3 h-3" />
                 <span>مكتمل</span>
+              </span>
+            ) : socialState === 'published_live' ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50/95 text-emerald-800 border border-emerald-300/90 backdrop-blur-md shadow-2xs">
+                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                <span>
+                  تم النشر سوشيال
+                  {product.publishTarget === 'social_store' && !product.storePublished
+                    ? ' • باقي المتجر'
+                    : ''}
+                </span>
+              </span>
+            ) : socialState === 'scheduled_future' ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50/95 text-sky-800 border border-sky-200/90 backdrop-blur-md shadow-2xs">
+                <Clock className="w-3 h-3 text-sky-600" />
+                <span>مجدول سوشيال</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/92 text-zinc-800 border border-stone-200/80 backdrop-blur-md shadow-2xs">
                 {product.publishTarget === 'social_store' ? (
                   <>
                     <Store className="w-3 h-3 text-stone-500" />
-                    <span>سوشيال + المتجر</span>
+                    <span>لم يُنشر • سوشيال + المتجر</span>
                   </>
                 ) : (
                   <>
                     <Share2 className="w-3 h-3 text-stone-500" />
-                    <span>سوشيال فقط</span>
+                    <span>لم يُنشر • سوشيال فقط</span>
                   </>
                 )}
               </span>
@@ -489,22 +516,42 @@ export function ProductCard({
           {/* Social Row */}
           <div className="px-3 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <CalendarClock
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  scheduleInPast ? 'text-amber-600' : 'text-stone-400'
-                }`}
-              />
+              {socialState === 'published_live' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+              ) : (
+                <CalendarClock
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    socialState === 'scheduled_future'
+                      ? 'text-sky-600'
+                      : scheduleInPast
+                        ? 'text-amber-600'
+                        : 'text-stone-400'
+                  }`}
+                />
+              )}
               <span className="text-stone-500 font-semibold shrink-0">السوشيال:</span>
               {formattedSchedule ? (
                 <button
                   type="button"
                   onClick={() => onEdit(product, 'social')}
                   className={`truncate font-bold hover:underline text-right ${
-                    scheduleInPast ? 'text-amber-700' : 'text-zinc-800'
+                    socialState === 'published_live'
+                      ? 'text-emerald-800'
+                      : socialState === 'scheduled_future'
+                        ? 'text-sky-800'
+                        : scheduleInPast
+                          ? 'text-amber-700'
+                          : 'text-zinc-800'
                   }`}
                 >
-                  {formattedSchedule}
+                  {socialState === 'published_live'
+                    ? `نُشر • ${formattedSchedule}`
+                    : socialState === 'scheduled_future'
+                      ? `مجدول • ${formattedSchedule}`
+                      : formattedSchedule}
                 </button>
+              ) : socialState === 'published_live' ? (
+                <span className="font-bold text-emerald-700 truncate">تم النشر على السوشيال</span>
               ) : (
                 <button
                   type="button"
@@ -516,12 +563,19 @@ export function ProductCard({
               )}
             </div>
 
-            {product.socialPublished ? (
+            {socialState === 'published_live' ? (
               <span
-                title="تم النشر على السوشيال"
-                className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center shrink-0"
+                title="تم النشر بالفعل على السوشيال ميديا"
+                className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0"
               >
-                <Check className="w-3 h-3 stroke-[3]" />
+                منشور
+              </span>
+            ) : socialState === 'scheduled_future' ? (
+              <span
+                title="مجدول للنشر التلقائي على Meta"
+                className="px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-extrabold shrink-0"
+              >
+                مجدول
               </span>
             ) : scheduleInPast ? (
               <span className="text-[10px] font-bold text-amber-700 shrink-0">فات الموعد</span>
@@ -589,10 +643,45 @@ export function ProductCard({
         {/* 4. Single Clean Bottom Action Row */}
         <div className="mt-auto pt-2 border-t border-stone-100 flex items-center gap-2">
           <div className="flex-1 min-w-0">
-            {effectiveMetaStatus === 'scheduled' ? (
-              <div className="w-full py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">تمت الجدولة على Meta</span>
+            {socialState === 'published_live' ? (
+              <div className="w-full py-1.5 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200/90 text-emerald-800 text-xs font-extrabold flex items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="truncate">تم النشر على السوشيال</span>
+                </span>
+                {fbPostUrl && (
+                  <a
+                    href={fbPostUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title="فتح البوست المنشور على فيسبوك"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white/90 hover:bg-white border border-emerald-200 text-[10.5px] font-extrabold text-emerald-700 shrink-0"
+                  >
+                    <span>فتح</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
+              </div>
+            ) : socialState === 'scheduled_future' ? (
+              <div className="w-full py-1.5 px-2.5 rounded-xl bg-sky-50 border border-sky-200/90 text-sky-800 text-xs font-extrabold flex items-center justify-between gap-1.5">
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Clock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span className="truncate">مجدول على Meta</span>
+                </span>
+                {fbPostUrl && (
+                  <a
+                    href={fbPostUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    title="عرض البوست المجدول على فيسبوك"
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-white/90 hover:bg-white border border-sky-200 text-[10.5px] font-extrabold text-sky-700 shrink-0"
+                  >
+                    <span>عرض</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
               </div>
             ) : effectiveMetaStatus === 'ready' ? (
               <div className="w-full py-1.5 px-2.5 rounded-xl bg-stone-100 border border-stone-200 text-zinc-800 text-xs font-bold flex items-center justify-between gap-2">

@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowUpDown,
   Edit3,
   ExternalLink,
   Link2,
@@ -7,6 +8,7 @@ import {
   LogOut,
   Package,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Trash2,
@@ -53,9 +55,18 @@ import type {
   PublishTarget,
   StorageUsageStats,
 } from './types';
-import { validateProductForMeta } from './utils/scheduleUtils';
+import { getSocialLifecycleState, validateProductForMeta } from './utils/scheduleUtils';
 
-type StatusFilter = 'all' | 'draft' | 'meta_pending' | 'completed';
+type StatusFilter =
+  | 'all'
+  | 'social_unpublished'
+  | 'social_scheduled'
+  | 'social_published'
+  | 'store_pending'
+  | 'meta_pending'
+  | 'completed';
+
+type SortMode = 'updated' | 'schedule';
 
 export function App() {
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(() => loadCloudSettings());
@@ -74,6 +85,9 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('updated');
+  const [refreshing, setRefreshing] = useState(false);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null | undefined>(undefined);
@@ -86,6 +100,7 @@ export function App() {
   const [linksPopoverOpen, setLinksPopoverOpen] = useState(false);
 
   const linksPopoverRef = useRef<HTMLDivElement>(null);
+  const lastSyncAtRef = useRef<number>(0);
 
   const cloudMode = isCloudConfigured(cloudSettings);
   const needsAuth = cloudMode && cloudSettings.requireAuth && !userEmail;
@@ -233,43 +248,112 @@ export function App() {
     };
   }, [linksPopoverOpen]);
 
+  // Tick every 60s so scheduled posts flip automatically to "تم النشر على السوشيال" once their Cairo time passes
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const silentRefresh = useCallback(
+    async (manual = false) => {
+      if (!manual && Date.now() - lastSyncAtRef.current < 15_000) return;
+      if (needsAuth) return;
+      lastSyncAtRef.current = Date.now();
+      if (manual) setRefreshing(true);
+      try {
+        const [list, usage] = await Promise.all([
+          fetchProducts(cloudSettings),
+          fetchCloudStorageUsage(cloudSettings),
+        ]);
+        setProducts(list);
+        setStorageUsage(usage);
+        setNowTick(new Date());
+      } catch (err) {
+        if (manual) {
+          setError(err instanceof Error ? err.message : 'تعذر تحديث البيانات.');
+        }
+      } finally {
+        if (manual) setRefreshing(false);
+      }
+    },
+    [cloudSettings, needsAuth],
+  );
+
+  // Silently sync when returning to this browser tab (e.g. after CopyWriter uploads a product or Meta schedules a post)
+  useEffect(() => {
+    if (!cloudMode || needsAuth) return;
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void silentRefresh(false);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [cloudMode, needsAuth, silentRefresh]);
+
   const activeProduct = useMemo(
     () => products.find((p) => p.id === activeProductId) ?? null,
     [products, activeProductId],
   );
 
   const counts = useMemo(() => {
-    let completed = 0;
+    let socialUnpublished = 0;
+    let socialScheduled = 0;
+    let socialPublished = 0;
+    let storePending = 0;
     let metaPending = 0;
-    let draft = 0;
+    let completed = 0;
+
     for (const p of products) {
-      if (p.isPublished) {
-        completed += 1;
-      } else if (!p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval')) {
-        metaPending += 1;
-      } else {
-        draft += 1;
-      }
+      if (p.isPublished) completed += 1;
+      if (p.publishTarget === 'social_store' && !p.storePublished) storePending += 1;
+
+      const isReschedulePending = Boolean(
+        p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval'),
+      );
+      const state = isReschedulePending ? 'meta_pending' : getSocialLifecycleState(p, nowTick);
+
+      if (state === 'published_live') socialPublished += 1;
+      else if (state === 'scheduled_future') socialScheduled += 1;
+      else if (state === 'meta_pending') metaPending += 1;
+      else socialUnpublished += 1;
     }
-    return { all: products.length, draft, metaPending, completed };
-  }, [products]);
+
+    return {
+      all: products.length,
+      socialUnpublished,
+      socialScheduled,
+      socialPublished,
+      storePending,
+      metaPending,
+      completed,
+    };
+  }, [products, nowTick]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
+      const isReschedulePending = Boolean(
+        p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval'),
+      );
+      const state = isReschedulePending ? 'meta_pending' : getSocialLifecycleState(p, nowTick);
+
       if (statusFilter === 'completed' && !p.isPublished) return false;
+      if (statusFilter === 'social_unpublished' && state !== 'unpublished') return false;
+      if (statusFilter === 'social_scheduled' && state !== 'scheduled_future') return false;
+      if (statusFilter === 'social_published' && state !== 'published_live') return false;
+      if (statusFilter === 'meta_pending' && state !== 'meta_pending') return false;
       if (
-        statusFilter === 'meta_pending' &&
-        (p.isPublished || p.socialPublished || (p.metaStatus !== 'ready' && p.metaStatus !== 'awaiting_approval'))
+        statusFilter === 'store_pending' &&
+        (p.publishTarget !== 'social_store' || p.storePublished)
       ) {
         return false;
       }
-      if (
-        statusFilter === 'draft' &&
-        (p.isPublished || (!p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval')))
-      ) {
-        return false;
-      }
+
       if (targetFilter !== 'all' && p.publishTarget !== targetFilter) return false;
       if (!q) return true;
       return (
@@ -278,7 +362,20 @@ export function App() {
         PLATFORMS.some((platform) => p.content[platform.key].toLowerCase().includes(q))
       );
     });
-  }, [products, searchQuery, statusFilter, targetFilter]);
+
+    if (sortMode === 'schedule') {
+      return [...list].sort((a, b) => {
+        if (a.scheduledAt && b.scheduledAt) {
+          return a.scheduledAt.localeCompare(b.scheduledAt);
+        }
+        if (a.scheduledAt) return -1;
+        if (b.scheduledAt) return 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+    }
+
+    return list;
+  }, [products, searchQuery, statusFilter, targetFilter, sortMode, nowTick]);
 
   const handleSaveProduct = async (draft: ProductDraft, existingId?: string) => {
     setEditorNotice(null);
@@ -305,6 +402,8 @@ export function App() {
         {
           ...nextState,
           scheduledAt: product.scheduledAt,
+          ...(product.previousScheduledAt ? { previousScheduledAt: product.previousScheduledAt } : {}),
+          ...(product.fbPostId ? { fbPostId: product.fbPostId } : {}),
           metaStatus: nextMetaStatus,
           imagesArchived: Boolean(product.imagesArchived),
           ...(product.storeData ? { storeData: product.storeData } : {}),
@@ -463,10 +562,42 @@ export function App() {
     );
   }
 
-  const statusTabs: { key: StatusFilter; label: string; count: number }[] = [
+  const statusTabs: { key: StatusFilter; label: string; count: number; dotClass?: string }[] = [
     { key: 'all', label: 'الكل', count: counts.all },
-    { key: 'draft', label: 'قيد التجهيز', count: counts.draft },
-    { key: 'meta_pending', label: 'بانتظار Meta', count: counts.metaPending },
+    {
+      key: 'social_unpublished',
+      label: 'لم يُنشر سوشيال',
+      count: counts.socialUnpublished,
+      dotClass: 'bg-amber-500',
+    },
+    {
+      key: 'social_scheduled',
+      label: 'مجدول',
+      count: counts.socialScheduled,
+      dotClass: 'bg-sky-500',
+    },
+    {
+      key: 'social_published',
+      label: 'تم النشر سوشيال',
+      count: counts.socialPublished,
+      dotClass: 'bg-emerald-500',
+    },
+    {
+      key: 'store_pending',
+      label: 'باقي المتجر',
+      count: counts.storePending,
+      dotClass: 'bg-stone-500',
+    },
+    ...(counts.metaPending > 0 || statusFilter === 'meta_pending'
+      ? [
+          {
+            key: 'meta_pending' as const,
+            label: 'قيد Meta',
+            count: counts.metaPending,
+            dotClass: 'bg-[#EA580C]',
+          },
+        ]
+      : []),
     { key: 'completed', label: 'مكتمل', count: counts.completed },
   ];
 
@@ -497,6 +628,20 @@ export function App() {
               <div className="hidden md:block">
                 <StorageUsageBar usage={storageUsage} variant="pill" />
               </div>
+            )}
+
+            {/* Quick 1-Click Sync / Refresh Button */}
+            {cloudMode && (
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void silentRefresh(true)}
+                title="تحديث المنتجات وحالة النشر من السحابة"
+                aria-label="تحديث البيانات"
+                className="p-2 rounded-xl border border-stone-200/80 bg-white hover:bg-stone-50 text-stone-600 hover:text-zinc-900 transition-colors disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 sm:w-3.5 sm:h-3.5 ${refreshing ? 'animate-spin text-[#EA580C]' : ''}`} />
+              </button>
             )}
 
             {/* Quick Social Links Popover */}
@@ -637,7 +782,7 @@ export function App() {
           </div>
 
           {/* Status Tabs */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 overflow-x-auto custom-scrollbar">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100 overflow-x-auto custom-scrollbar flex-1 min-w-0">
             {statusTabs.map((tab) => {
               const isActive = statusFilter === tab.key;
               return (
@@ -645,12 +790,15 @@ export function App() {
                   key={tab.key}
                   type="button"
                   onClick={() => setStatusFilter(tab.key)}
-                  className={`py-1.5 px-3 rounded-lg text-xs font-bold whitespace-nowrap transition-all inline-flex items-center gap-1.5 ${
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all inline-flex items-center gap-1.5 ${
                     isActive
                       ? 'bg-white text-zinc-900 shadow-2xs'
                       : 'text-stone-600 hover:text-zinc-900'
                   }`}
                 >
+                  {tab.dotClass && (
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tab.dotClass}`} />
+                  )}
                   <span>{tab.label}</span>
                   <span
                     className={`text-[11px] tabular-nums ${
@@ -664,31 +812,51 @@ export function App() {
             })}
           </div>
 
-          {/* Quiet Secondary Destination Filter */}
-          <div className="lg:mr-auto flex items-center gap-1 p-1 rounded-xl bg-stone-100/80 self-start lg:self-auto">
-            {(
-              [
-                { key: 'all', label: 'الكل' },
-                { key: 'social_store', label: 'سوشيال + المتجر' },
-                { key: 'social', label: 'سوشيال فقط' },
-              ] as const
-            ).map((opt) => {
-              const active = targetFilter === opt.key;
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => setTargetFilter(opt.key)}
-                  className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
-                    active
-                      ? 'bg-[#18181B] text-white'
-                      : 'text-stone-600 hover:text-zinc-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+          {/* Quiet Secondary Controls: Sort + Destination Filter */}
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() => setSortMode((prev) => (prev === 'updated' ? 'schedule' : 'updated'))}
+              title={
+                sortMode === 'updated'
+                  ? 'الترتيب الحالي: الأحدث — اضغط للترتيب حسب موعد الجدولة'
+                  : 'الترتيب الحالي: حسب موعد الجدولة — اضغط للعودة للأحدث'
+              }
+              className={`inline-flex items-center gap-1 py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                sortMode === 'schedule'
+                  ? 'bg-[#18181B] border-[#18181B] text-white'
+                  : 'bg-stone-50 border-stone-200/80 text-stone-600 hover:text-zinc-900'
+              }`}
+            >
+              <ArrowUpDown className="w-3 h-3" />
+              <span>{sortMode === 'schedule' ? 'حسب الموعد' : 'الأحدث'}</span>
+            </button>
+
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100/80">
+              {(
+                [
+                  { key: 'all', label: 'الكل' },
+                  { key: 'social_store', label: 'سوشيال + المتجر' },
+                  { key: 'social', label: 'سوشيال فقط' },
+                ] as const
+              ).map((opt) => {
+                const active = targetFilter === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setTargetFilter(opt.key)}
+                    className={`py-1 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
+                      active
+                        ? 'bg-[#18181B] text-white'
+                        : 'text-stone-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </section>
 
@@ -767,6 +935,7 @@ export function App() {
                 key={product.id}
                 product={product}
                 cloudMode={cloudMode}
+                now={nowTick}
                 onOpen={(p) => setActiveProductId(p.id)}
                 onEdit={(p, tab) => openEditor(p, tab ?? 'basics')}
                 onDelete={(p) => setDeletingProduct(p)}
@@ -787,6 +956,7 @@ export function App() {
           product={activeProduct}
           platformLinks={cloudSettings.platformLinks}
           cloudMode={cloudMode}
+          now={nowTick}
           onClose={() => setActiveProductId(null)}
           onEdit={(p, tab) => {
             setActiveProductId(null);
