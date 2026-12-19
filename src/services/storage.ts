@@ -16,6 +16,8 @@ import type {
 import {
   compressImageToDataUrl,
   compressImageUrlForArchive,
+  convertImageUrlToJpegFile,
+  isJpegMedia,
   isVideoFile,
   isVideoMedia,
   MAX_VIDEO_UPLOAD_MB,
@@ -955,6 +957,131 @@ export async function archiveProductImages(
     };
   } catch (err) {
     // Roll back any newly uploaded WebP images if an error occurred before DB commit
+    if (newlyUploadedPaths.length > 0) {
+      await deleteStorageImages(newlyUploadedPaths, settings);
+    }
+    throw err;
+  }
+}
+
+export interface ConvertProductJpegResult {
+  product: Product;
+  convertedCount: number;
+}
+
+/**
+ * Converts non-JPEG cloud images (PNG/WebP/AVIF) of a product into high-quality JPEG
+ * so Instagram Graph API auto-publishing succeeds reliably.
+ */
+export async function convertProductImagesToJpeg(
+  product: Product,
+  settings: CloudSettings,
+): Promise<ConvertProductJpegResult> {
+  const client = getSupabaseClient(settings);
+  if (!client) {
+    throw new Error('ميزة تحويل الصور إلى JPEG متاحة فقط في وضع المزامنة السحابية (Supabase).');
+  }
+
+  const targetPhotos = product.images.filter(
+    (img) => Boolean(img.path) && !isVideoMedia(img) && !isJpegMedia(img),
+  );
+  if (targetPhotos.length === 0) {
+    return { product, convertedCount: 0 };
+  }
+
+  const nextImages: ProductImage[] = [];
+  const newlyUploadedPaths: string[] = [];
+  const oldPathsToDelete: string[] = [];
+  let convertedCount = 0;
+
+  try {
+    for (const img of product.images) {
+      if (!img.path || isVideoMedia(img) || isJpegMedia(img)) {
+        nextImages.push(img);
+        continue;
+      }
+
+      const converted = await convertImageUrlToJpegFile(img.url, img.name, 0.94);
+      if (!converted) {
+        nextImages.push(img);
+        continue;
+      }
+
+      const jpegId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `jpg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const storagePath = `products/${Date.now()}-${jpegId}.jpg`;
+
+      const { error: uploadError } = await client.storage
+        .from(STORAGE_BUCKET)
+        .upload(storagePath, converted.file, {
+          upsert: false,
+          contentType: 'image/jpeg',
+        });
+
+      if (uploadError) {
+        throw new Error(`تعذر رفع نسخة JPEG للصورة (${img.name}): ${uploadError.message}`);
+      }
+
+      newlyUploadedPaths.push(storagePath);
+      oldPathsToDelete.push(img.path);
+      convertedCount += 1;
+
+      const { data: publicUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+      nextImages.push({
+        id: img.id,
+        name: converted.file.name,
+        url: publicUrlData.publicUrl,
+        path: storagePath,
+        type: 'image',
+        sizeBytes: converted.nextBytes,
+      });
+    }
+
+    if (convertedCount === 0) {
+      return { product, convertedCount: 0 };
+    }
+
+    const now = new Date().toISOString();
+    const nextPublished = serializePublishState({
+      publishTarget: product.publishTarget,
+      socialPublished: product.socialPublished,
+      storePublished: product.storePublished,
+      scheduledAt: product.scheduledAt,
+      ...(product.previousScheduledAt ? { previousScheduledAt: product.previousScheduledAt } : {}),
+      ...(product.fbPostId ? { fbPostId: product.fbPostId } : {}),
+      metaStatus: product.metaStatus,
+      metaRequestId: product.metaRequestId,
+      metaRequestedAt: product.metaRequestedAt,
+      imagesArchived: false,
+      ...(product.storeData ? { storeData: product.storeData } : {}),
+    });
+
+    const { data, error } = await client
+      .from('products')
+      .update({
+        images: nextImages,
+        published: nextPublished,
+        updated_at: now,
+      })
+      .eq('id', product.id)
+      .select()
+      .single();
+
+    if (error || !data) {
+      throw new Error(`تعذر تحديث روابط صور JPEG: ${error?.message || 'خطأ غير معروف'}`);
+    }
+
+    if (oldPathsToDelete.length > 0) {
+      await deleteStorageImages(oldPathsToDelete, settings);
+    }
+
+    return {
+      product: mapRowToProduct(data as SupabaseProductRow),
+      convertedCount,
+    };
+  } catch (err) {
     if (newlyUploadedPaths.length > 0) {
       await deleteStorageImages(newlyUploadedPaths, settings);
     }

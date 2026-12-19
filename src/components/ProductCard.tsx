@@ -23,14 +23,14 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Product, PublishTarget } from '../types';
-import { formatBytesShort, isVideoMedia } from '../utils/imageUtils';
+import { formatBytesShort, isJpegMedia, isVideoMedia } from '../utils/imageUtils';
 import {
   formatArabicSchedule,
   getFacebookPostUrl,
   getSocialLifecycleState,
   isScheduledInPast,
 } from '../utils/scheduleUtils';
-import { getStoreSummaryDisplay } from '../utils/storeUtils';
+import { getStoreReadinessInfo, getStoreSummaryDisplay } from '../utils/storeUtils';
 import type { EditorTab } from './ProductEditorModal';
 
 export interface PublishStatePatch {
@@ -51,6 +51,7 @@ interface ProductCardProps {
   onCancelMetaPublish: (product: Product) => Promise<void>;
   onArchiveImages: (product: Product) => Promise<void>;
   onDeleteCloudVideos: (product: Product) => Promise<void>;
+  onConvertToJpeg: (product: Product) => Promise<void>;
 }
 
 export function ProductCard({
@@ -65,6 +66,7 @@ export function ProductCard({
   onCancelMetaPublish,
   onArchiveImages,
   onDeleteCloudVideos,
+  onConvertToJpeg,
 }: ProductCardProps) {
   const images = product.images;
   const hasMultiple = images.length > 1;
@@ -72,7 +74,7 @@ export function ProductCard({
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [busyAction, setBusyAction] = useState<'meta' | 'state' | 'archive' | 'video' | null>(null);
+  const [busyAction, setBusyAction] = useState<'meta' | 'state' | 'archive' | 'video' | 'jpeg' | null>(null);
 
   const pointerStartXRef = useRef<number | null>(null);
   const didSwipeRef = useRef(false);
@@ -94,14 +96,21 @@ export function ProductCard({
     effectiveMetaStatus === 'draft' &&
     Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt, now));
   const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
+  const hasNonJpegCloudImages = product.images.some(
+    (img) => Boolean(img.path) && !isVideoMedia(img) && !isJpegMedia(img),
+  );
   const hasCloudVideos = product.images.some((img) => Boolean(img.path) && isVideoMedia(img));
   const videoCount = product.images.filter((img) => isVideoMedia(img)).length;
   const canConvertToWebp =
     cloudMode && socialState === 'published_live' && !product.imagesArchived && hasCloudImages;
+  const canConvertToJpeg =
+    cloudMode && socialState !== 'published_live' && hasNonJpegCloudImages;
   const canDeleteCloudVideos =
     cloudMode && socialState === 'published_live' && hasCloudVideos;
   const storeSummary =
     product.publishTarget === 'social_store' ? getStoreSummaryDisplay(product.storeData) : null;
+  const storeReadiness =
+    product.publishTarget === 'social_store' ? getStoreReadinessInfo(product) : null;
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -209,6 +218,17 @@ export function ProductCard({
     setBusyAction('video');
     try {
       await onDeleteCloudVideos(product);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const runConvertToJpeg = async () => {
+    if (busyAction) return;
+    setMenuOpen(false);
+    setBusyAction('jpeg');
+    try {
+      await onConvertToJpeg(product);
     } finally {
       setBusyAction(null);
     }
@@ -385,7 +405,10 @@ export function ProductCard({
               aria-expanded={menuOpen}
               className="p-1.5 rounded-lg text-stone-400 hover:text-zinc-900 hover:bg-stone-100 transition-colors"
             >
-              {busyAction === 'state' || busyAction === 'archive' || busyAction === 'video' ? (
+              {busyAction === 'state' ||
+              busyAction === 'archive' ||
+              busyAction === 'video' ||
+              busyAction === 'jpeg' ? (
                 <Loader2 className="w-4 h-4 animate-spin text-stone-500" />
               ) : (
                 <MoreHorizontal className="w-4 h-4" />
@@ -495,6 +518,18 @@ export function ProductCard({
                       </span>
                     </span>
                     {product.storePublished && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                  </button>
+                )}
+
+                {canConvertToJpeg && (
+                  <button
+                    type="button"
+                    onClick={() => void runConvertToJpeg()}
+                    title="يحوّل الصور إلى JPEG عالية الجودة لتوافق النشر التلقائي على إنستجرام"
+                    className="w-full px-3.5 py-2 hover:bg-amber-50/70 flex items-center gap-2.5 text-right text-amber-800"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>تحويل الصور لـ JPEG (لإنستجرام)</span>
                   </button>
                 )}
 
@@ -649,14 +684,29 @@ export function ProductCard({
                 )}
               </div>
 
-              {product.storePublished && (
+              {product.storePublished ? (
                 <span
                   title="تمت الإضافة على المتجر"
                   className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center shrink-0"
                 >
                   <Check className="w-3 h-3 stroke-[3]" />
                 </span>
-              )}
+              ) : storeReadiness?.status === 'ready' ? (
+                <span
+                  title="القسم والسعر وصور WebP جاهزة للرفع للمتجر"
+                  className="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold shrink-0"
+                >
+                  جاهز للمتجر
+                </span>
+              ) : storeReadiness && storeReadiness.missingItems.length > 0 ? (
+                <span
+                  title={`المتبقي للرفع للمتجر: ${storeReadiness.missingItems.join('، ')}`}
+                  className="px-1.5 py-0.5 rounded-md bg-stone-200/80 text-stone-600 text-[10px] font-bold shrink-0"
+                >
+                  ناقص: {storeReadiness.missingItems.slice(0, 2).join('، ')}
+                  {storeReadiness.missingItems.length > 2 ? '…' : ''}
+                </span>
+              ) : null}
             </div>
           )}
         </div>

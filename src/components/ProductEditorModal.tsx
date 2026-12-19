@@ -28,7 +28,10 @@ import type {
   StoreProductData,
 } from '../types';
 import {
+  ensureJpegForInstagram,
   formatBytesShort,
+  inspectImageAspectRatio,
+  isJpegMedia,
   isVideoFile,
   isVideoMedia,
   MAX_VIDEO_UPLOAD_MB,
@@ -37,6 +40,9 @@ import {
 import {
   formatArabicSchedule,
   getEgyptScheduleDays,
+  INSTAGRAM_MAX_ASPECT_RATIO,
+  INSTAGRAM_MAX_CAPTION_LENGTH,
+  INSTAGRAM_MIN_ASPECT_RATIO,
   isScheduledInPast,
   normalizeScheduledAt,
 } from '../utils/scheduleUtils';
@@ -126,13 +132,27 @@ export function ProductEditorModal({
 
   const [uploadingImages, setUploadingImages] = useState(false);
   const [mediaNotice, setMediaNotice] = useState<string | null>(null);
+  const [jpegAutoNote, setJpegAutoNote] = useState<string | null>(null);
+  const [aspectIssues, setAspectIssues] = useState<string[]>([]);
+  const [convertingJpeg, setConvertingJpeg] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sessionUploadedPathsRef = useRef<Set<string>>(new Set());
 
-  const scheduleDays = useMemo(() => getEgyptScheduleDays(7), []);
+  const all14Days = useMemo(() => getEgyptScheduleDays(14), []);
+  const [scheduleWeekIndex, setScheduleWeekIndex] = useState<0 | 1>(() => {
+    const norm = normalizeScheduledAt(initialProduct?.scheduledAt ?? '');
+    if (!norm) return 0;
+    const datePart = norm.slice(0, 10);
+    const idx = all14Days.findIndex((d) => d.dateKey === datePart);
+    return idx >= 7 ? 1 : 0;
+  });
+  const scheduleDays = useMemo(
+    () => (scheduleWeekIndex === 0 ? all14Days.slice(0, 7) : all14Days.slice(7, 14)),
+    [all14Days, scheduleWeekIndex],
+  );
   const scheduleOccupancy = useMemo(() => {
     const byDate: Record<string, number> = {};
     const bySlot: Record<string, string[]> = {};
@@ -151,17 +171,18 @@ export function ProductEditorModal({
     const norm = normalizeScheduledAt(initialProduct?.scheduledAt ?? '');
     if (norm) {
       const datePart = norm.slice(0, 10);
-      if (scheduleDays.some((d) => d.dateKey === datePart)) return datePart;
+      if (all14Days.some((d) => d.dateKey === datePart)) return datePart;
     }
-    const firstWithSlots = scheduleDays.find((d) => d.slots.some((s) => !s.isPast));
-    return firstWithSlots?.dateKey ?? scheduleDays[0]?.dateKey ?? '';
+    const firstWithSlots = all14Days.find((d) => d.slots.some((s) => !s.isPast));
+    return firstWithSlots?.dateKey ?? all14Days[0]?.dateKey ?? '';
   });
+
   const activeScheduleDay =
-    scheduleDays.find((d) => d.dateKey === selectedScheduleDate) ?? scheduleDays[0];
+    all14Days.find((d) => d.dateKey === selectedScheduleDate) ?? scheduleDays[0];
 
   const handleSelectScheduleDay = (dateKey: string) => {
     setSelectedScheduleDate(dateKey);
-    const dayGroup = scheduleDays.find((d) => d.dateKey === dateKey);
+    const dayGroup = all14Days.find((d) => d.dateKey === dateKey);
     if (!dayGroup) return;
     const currentTime = normalizeScheduledAt(scheduledAt)?.slice(11, 16);
     const matchingSlot = currentTime
@@ -256,6 +277,83 @@ export function ProductEditorModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [handleCloseWithoutSaving, saving, uploadingImages]);
 
+  // Measure image aspect ratios asynchronously to warn about Instagram Feed/Carousel limits (4:5 to 1.91:1)
+  useEffect(() => {
+    let cancelled = false;
+    const photos = images.filter((item) => !isVideoMedia(item));
+    if (photos.length === 0 || initialProduct?.socialPublished) {
+      return;
+    }
+    void Promise.all(
+      photos.map(async (img) => {
+        const dims = await inspectImageAspectRatio(img.url);
+        if (!dims) return null;
+        if (dims.ratio < INSTAGRAM_MIN_ASPECT_RATIO || dims.ratio > INSTAGRAM_MAX_ASPECT_RATIO) {
+          return `${img.name} (${dims.width}×${dims.height})`;
+        }
+        return null;
+      }),
+    ).then((results) => {
+      if (cancelled) return;
+      setAspectIssues(results.filter((x): x is string => Boolean(x)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [images, initialProduct?.socialPublished]);
+
+  const visibleAspectIssues =
+    initialProduct?.socialPublished || !images.some((item) => !isVideoMedia(item))
+      ? []
+      : aspectIssues;
+
+  const handleConvertExistingToJpeg = async () => {
+    if (convertingJpeg) return;
+    setConvertingJpeg(true);
+    setError(null);
+    try {
+      const nextImages: ProductImage[] = [];
+      let convertedCount = 0;
+      for (const img of images) {
+        if (isVideoMedia(img) || isJpegMedia(img)) {
+          nextImages.push(img);
+          continue;
+        }
+        const res = await fetch(img.url);
+        if (!res.ok) {
+          nextImages.push(img);
+          continue;
+        }
+        const blob = await res.blob();
+        const rawFile = new File([blob], img.name || 'image.png', {
+          type: blob.type || 'image/png',
+        });
+        const { file: jpegFile, converted } = await ensureJpegForInstagram(rawFile, 0.94);
+        if (!converted) {
+          nextImages.push(img);
+          continue;
+        }
+        const uploaded = await uploadProductImageFile(jpegFile, cloudSettings);
+        if (uploaded.path) {
+          sessionUploadedPathsRef.current.add(uploaded.path);
+        }
+        nextImages.push({ ...uploaded, id: img.id });
+        convertedCount += 1;
+      }
+      if (convertedCount > 0) {
+        setImages(nextImages);
+        setJpegAutoNote(
+          `تم تحويل ${convertedCount.toLocaleString('ar-EG')} صورة إلى JPEG عالية الجودة لتوافق النشر التلقائي على إنستجرام — اضغط حفظ لتأكيد التعديل.`,
+        );
+        onStorageChanged?.();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تحويل الصور إلى JPEG.');
+    } finally {
+      setConvertingJpeg(false);
+    }
+  };
+
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList).filter(
@@ -280,13 +378,23 @@ export function ProductEditorModal({
       (f) => isVideoFile(f) && f.size > WARN_VIDEO_UPLOAD_MB * 1024 * 1024,
     );
 
+    const shouldAutoConvertJpeg = !initialProduct?.socialPublished;
+    let autoConvertedCount = 0;
+
     setUploadingImages(true);
     setError(null);
     setMediaNotice(null);
+    setJpegAutoNote(null);
     try {
       const uploaded: ProductImage[] = [];
-      for (const file of files) {
-        const img = await uploadProductImageFile(file, cloudSettings);
+      for (const rawFile of files) {
+        let fileToUpload = rawFile;
+        if (shouldAutoConvertJpeg && !isVideoFile(rawFile)) {
+          const result = await ensureJpegForInstagram(rawFile, 0.94);
+          fileToUpload = result.file;
+          if (result.converted) autoConvertedCount += 1;
+        }
+        const img = await uploadProductImageFile(fileToUpload, cloudSettings);
         if (img.path) {
           sessionUploadedPathsRef.current.add(img.path);
         }
@@ -303,6 +411,11 @@ export function ProductEditorModal({
         }
         return merged;
       });
+      if (autoConvertedCount > 0) {
+        setJpegAutoNote(
+          `تم تجهيز ${autoConvertedCount === 1 ? 'الصورة' : `${autoConvertedCount.toLocaleString('ar-EG')} صور`} تلقائياً بصيغة JPEG عالية الجودة (متوافقة 100% مع إنستجرام). بعد النشر يمكنك تحويلها لـ WebP للمتجر.`,
+        );
+      }
       if (heavyVideos.length > 0) {
         setMediaNotice(
           `تنبيه للباقة المجانية: حجم الفيديو أكبر من ${WARN_VIDEO_UPLOAD_MB} MB — يُفضّل إبقاء الفيديوهات خفيفة وحذفها من الأرشيف بعد اكتمال النشر لحماية حد الـ 1 GB تخزين والـ 5 GB نقل شهري.`,
@@ -634,6 +747,53 @@ export function ProductEditorModal({
 
                 <StorageUsageBar usage={storageUsage} variant="bar" />
 
+                {jpegAutoNote && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                    <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{jpegAutoNote}</span>
+                  </div>
+                )}
+
+                {!initialProduct?.socialPublished &&
+                  images.some((item) => !isVideoMedia(item) && !isJpegMedia(item)) && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>
+                          توجد صور ليست بصيغة JPEG — Instagram يقبل JPEG فقط للنشر التلقائي.
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={convertingJpeg || uploadingImages}
+                        onClick={() => void handleConvertExistingToJpeg()}
+                        className="px-2.5 py-1 rounded-lg bg-[#18181B] hover:bg-zinc-800 text-white text-[11px] font-bold disabled:opacity-60 shrink-0"
+                      >
+                        {convertingJpeg ? 'جاري التحويل...' : 'تحويل لـ JPEG الآن'}
+                      </button>
+                    </div>
+                  )}
+
+                {visibleAspectIssues.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      نسبة أبعاد خارج حدود إنستجرام (بين 4:5 طولي و1.91:1 عرضي):{' '}
+                      <strong>{visibleAspectIssues.join('، ')}</strong> — قد تُقص تلقائياً أو تُرفض وقت النشر.
+                    </span>
+                  </div>
+                )}
+
+                {images.some((item) => !isVideoMedia(item)) &&
+                  images.some((item) => isVideoMedia(item)) && (
+                    <div className="p-2.5 rounded-xl bg-stone-100 border border-stone-200 text-stone-700 text-xs font-semibold flex items-start gap-2">
+                      <Film className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
+                      <span>
+                        المنتج يحتوي على صور وفيديو معاً — تذكير: فيسبوك لا يخلط صور وفيديو في منشور عادي واحد (يُنشر كصور أو كفيديو/Reels منفصل).
+                      </span>
+                    </div>
+                  )}
+
                 {mediaNotice && (
                   <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -818,7 +978,16 @@ export function ProductEditorModal({
                   type="datetime-local"
                   dir="ltr"
                   value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setScheduledAt(nextVal);
+                    const datePart = nextVal.slice(0, 10);
+                    const idx = all14Days.findIndex((d) => d.dateKey === datePart);
+                    if (idx >= 0) {
+                      setSelectedScheduleDate(datePart);
+                      setScheduleWeekIndex(idx >= 7 ? 1 : 0);
+                    }
+                  }}
                   className={`w-full sm:max-w-xs rounded-xl border px-3.5 py-2.5 text-sm font-mono text-zinc-900 focus:outline-none focus:ring-2 transition-colors ${
                     scheduleInPast
                       ? 'border-amber-300 bg-amber-50/70 focus:bg-white focus:ring-amber-200'
@@ -836,11 +1005,37 @@ export function ProductEditorModal({
                   )}
 
                 <div className="space-y-2.5">
-                  <p className="text-[11px] font-medium text-stone-500">
-                    اختر اليوم من أقرب ٧ أيام (أسبوع كامل) ثم اختر وقت الذروة الفعلي لجمهور Kazameza2020 من Meta:
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] font-medium text-stone-500">
+                      مواعيد الذروة الفعلية لجمهور Kazameza2020 من Meta (١٠–١١ م ذروة • ٢:٠٠ م بديل نهاري):
+                    </p>
+                    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 border border-stone-200/70">
+                      <button
+                        type="button"
+                        onClick={() => setScheduleWeekIndex(0)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                          scheduleWeekIndex === 0
+                            ? 'bg-white text-zinc-900 shadow-2xs'
+                            : 'text-stone-500 hover:text-zinc-900'
+                        }`}
+                      >
+                        الأسبوع الحالي (٧ أيام)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setScheduleWeekIndex(1)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                          scheduleWeekIndex === 1
+                            ? 'bg-white text-zinc-900 shadow-2xs'
+                            : 'text-stone-500 hover:text-zinc-900'
+                        }`}
+                      >
+                        الأسبوع القادم (٨–١٤)
+                      </button>
+                    </div>
+                  </div>
 
-                  {/* 7 Upcoming Days (Full Week) */}
+                  {/* 7 Days of Selected Week */}
                   <div className="flex flex-wrap gap-1.5">
                     {scheduleDays.map((day) => {
                       const isDayActive = activeScheduleDay?.dateKey === day.dateKey;
@@ -1010,10 +1205,23 @@ export function ProductEditorModal({
                     />
                     <div className="flex items-center justify-between text-[11px] text-stone-400 px-0.5">
                       <span>يُنسخ ويُرسل تلقائياً لفيسبوك وإنستجرام معاً</span>
-                      <span dir="ltr" className="tabular-nums font-semibold">
-                        {unifiedCaptionValue.length.toLocaleString('ar-EG')} حرف
+                      <span
+                        dir="ltr"
+                        className={`tabular-nums font-semibold ${
+                          unifiedCaptionValue.length > INSTAGRAM_MAX_CAPTION_LENGTH
+                            ? 'text-rose-600'
+                            : ''
+                        }`}
+                      >
+                        {unifiedCaptionValue.length.toLocaleString('ar-EG')} /{' '}
+                        {INSTAGRAM_MAX_CAPTION_LENGTH.toLocaleString('ar-EG')} حرف
                       </span>
                     </div>
+                    {unifiedCaptionValue.length > INSTAGRAM_MAX_CAPTION_LENGTH && (
+                      <p className="text-[11px] font-semibold text-rose-600 px-0.5">
+                        النص أطول من حد إنستجرام الأقصى ({INSTAGRAM_MAX_CAPTION_LENGTH.toLocaleString('ar-EG')} حرف) — يُفضّل اختصاره أو تخصيص نص أقصر لإنستجرام.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-4">
@@ -1039,8 +1247,16 @@ export function ProductEditorModal({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-stone-700">نص إنستجرام المخصص</span>
-                        <span dir="ltr" className="text-[11px] text-stone-400 tabular-nums">
-                          {content.instagram.length.toLocaleString('ar-EG')} حرف
+                        <span
+                          dir="ltr"
+                          className={`text-[11px] tabular-nums ${
+                            content.instagram.length > INSTAGRAM_MAX_CAPTION_LENGTH
+                              ? 'text-rose-600 font-bold'
+                              : 'text-stone-400'
+                          }`}
+                        >
+                          {content.instagram.length.toLocaleString('ar-EG')} /{' '}
+                          {INSTAGRAM_MAX_CAPTION_LENGTH.toLocaleString('ar-EG')} حرف
                         </span>
                       </div>
                       <textarea

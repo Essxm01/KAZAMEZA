@@ -6,10 +6,12 @@ import {
 import type {
   DiscountMode,
   PricingMode,
+  Product,
   StoreProductData,
   StoreSpecItem,
   StoreVariantInput,
 } from '../types';
+import { isVideoMedia, isWebpMedia } from './imageUtils';
 
 const VALID_CATEGORY_HANDLES = new Set(STORE_CATEGORIES.map((c) => c.handle));
 
@@ -344,5 +346,47 @@ export function getStoreSummaryDisplay(storeData?: StoreProductData): StoreSumma
     colorCount: data.colors.length,
     storeStatus: data.storeStatus,
     badge: data.badge,
+  };
+}
+
+export interface StoreReadinessInfo {
+  status: 'published' | 'ready' | 'needs_prep';
+  hasCategories: boolean;
+  hasValidPrice: boolean;
+  isWebpReady: boolean;
+  missingItems: string[];
+}
+
+export function getStoreReadinessInfo(
+  product: Pick<Product, 'storePublished' | 'imagesArchived' | 'images' | 'storeData'>,
+): StoreReadinessInfo {
+  const summary = getStoreSummaryDisplay(product.storeData);
+  const photos = product.images.filter((img) => !isVideoMedia(img));
+  const isWebpReady =
+    Boolean(product.imagesArchived) ||
+    photos.length === 0 ||
+    photos.every((img) => isWebpMedia(img));
+
+  const missingItems: string[] = [];
+  if (!summary.hasCategories) missingItems.push('القسم');
+  if (!summary.hasValidPrice) missingItems.push('السعر');
+  if (!isWebpReady) missingItems.push('تحويل WebP');
+
+  if (product.storePublished) {
+    return {
+      status: 'published',
+      hasCategories: summary.hasCategories,
+      hasValidPrice: summary.hasValidPrice,
+      isWebpReady,
+      missingItems,
+    };
+  }
+
+  return {
+    status: missingItems.length === 0 ? 'ready' : 'needs_prep',
+    hasCategories: summary.hasCategories,
+    hasValidPrice: summary.hasValidPrice,
+    isWebpReady,
+    missingItems,
   };
 }

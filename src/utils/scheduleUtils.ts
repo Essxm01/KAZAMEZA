@@ -1,5 +1,9 @@
 import type { ProductImage } from '../types';
-import { isVideoMedia } from './imageUtils';
+import { isJpegMedia, isVideoMedia } from './imageUtils';
+
+export const INSTAGRAM_MAX_CAPTION_LENGTH = 2200;
+export const INSTAGRAM_MIN_ASPECT_RATIO = 0.8; // 4:5 portrait
+export const INSTAGRAM_MAX_ASPECT_RATIO = 1.91; // 1.91:1 landscape
 
 const CAIRO_TIMEZONE = 'Africa/Cairo';
 
@@ -145,7 +149,7 @@ export interface ScheduleDayGroup {
   slots: ScheduleTimeSlot[];
 }
 
-const META_ACTIVE_SLOTS = [
+export const META_ACTIVE_SLOTS = [
   { hour: 14, minute: 0, timeKey: '14:00', label: '٢:٠٠ م', tag: 'بديل نهاري' },
   { hour: 22, minute: 0, timeKey: '22:00', label: '١٠:٠٠ م', tag: 'ذروة Meta' },
   { hour: 23, minute: 0, timeKey: '23:00', label: '١١:٠٠ م', tag: 'أعلى ذروة' },
@@ -154,12 +158,14 @@ const META_ACTIVE_SLOTS = [
 export function getEgyptScheduleDays(
   daysCount = 7,
   now: Date = new Date(),
+  startOffset = 0,
 ): ScheduleDayGroup[] {
   const cairo = getCairoNowParts(now);
   const nowMinutes = cairo.hour * 60 + cairo.minute;
   const groups: ScheduleDayGroup[] = [];
 
-  for (let offset = 0; offset < daysCount; offset += 1) {
+  for (let i = 0; i < daysCount; i += 1) {
+    const offset = startOffset + i;
     const d = addCalendarDays(cairo.year, cairo.month, cairo.day, offset);
     const utcDate = new Date(Date.UTC(d.year, d.month - 1, d.day));
     const weekday = ARABIC_WEEKDAYS[utcDate.getUTCDay()] ?? '';
@@ -311,13 +317,34 @@ export function validateProductForMeta(product: {
   const warnings: string[] = [];
   let firstMissingTab: 'basics' | 'social' | undefined;
 
-  const photoCount = product.images.filter((item) => !isVideoMedia(item)).length;
+  const photos = product.images.filter((item) => !isVideoMedia(item));
+  const videos = product.images.filter((item) => isVideoMedia(item));
   if (product.images.length === 0) {
     errors.push('إضافة صورة أو فيديو واحد على الأقل للمنتج');
     firstMissingTab ??= 'basics';
-  } else if (photoCount > 10) {
+  } else {
+    if (photos.length > 10) {
+      warnings.push(
+        `المنتج يحتوي على ${photos.length.toLocaleString('ar-EG')} صورة — الحد الأقصى لإنستجرام هو ١٠ صور في المنشور الواحد.`,
+      );
+    }
+    const nonJpegPhotos = photos.filter((img) => !isJpegMedia(img));
+    if (nonJpegPhotos.length > 0) {
+      warnings.push(
+        `يوجد ${nonJpegPhotos.length.toLocaleString('ar-EG')} صورة ليست بصيغة JPEG — Instagram Graph API يتطلب صور JPEG للنشر التلقائي.`,
+      );
+    }
+    if (photos.length > 0 && videos.length > 0) {
+      warnings.push(
+        'المنتج يحتوي على صور وفيديو معاً — فيسبوك لا يخلط صور وفيديو في منشور واحد عادي (حدّد إن كان سيُنشر كصور أو كفيديو/Reels).',
+      );
+    }
+  }
+
+  const igText = product.content.instagram.trim() || product.content.facebook.trim();
+  if (igText.length > INSTAGRAM_MAX_CAPTION_LENGTH) {
     warnings.push(
-      `المنتج يحتوي على ${photoCount.toLocaleString('ar-EG')} صورة — الحد الأقصى لإنستجرام هو ١٠ صور في المنشور الواحد.`,
+      `نص إنستجرام (${igText.length.toLocaleString('ar-EG')} حرف) يتجاوز الحد الأقصى (${INSTAGRAM_MAX_CAPTION_LENGTH.toLocaleString('ar-EG')} حرف).`,
     );
   }
 

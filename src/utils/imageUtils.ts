@@ -4,6 +4,8 @@ export const MAX_VIDEO_UPLOAD_MB = 25;
 export const WARN_VIDEO_UPLOAD_MB = 8;
 
 const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v)(\?|$)/i;
+const JPEG_EXT_RE = /\.(jpe?g)(\?|$)/i;
+const WEBP_EXT_RE = /\.webp(\?|$)/i;
 
 export function isVideoFile(file: File): boolean {
   return file.type.startsWith('video/') || VIDEO_EXT_RE.test(file.name);
@@ -13,6 +15,129 @@ export function isVideoMedia(media: Pick<ProductImage, 'type' | 'name' | 'url'>)
   if (media.type === 'video') return true;
   if (media.type === 'image') return false;
   return VIDEO_EXT_RE.test(media.name || '') || VIDEO_EXT_RE.test(media.url || '');
+}
+
+export function isJpegMedia(media: Pick<ProductImage, 'type' | 'name' | 'url'>): boolean {
+  if (isVideoMedia(media)) return false;
+  return JPEG_EXT_RE.test(media.url || '') || JPEG_EXT_RE.test(media.name || '');
+}
+
+export function isWebpMedia(media: Pick<ProductImage, 'type' | 'name' | 'url'>): boolean {
+  if (isVideoMedia(media)) return false;
+  return WEBP_EXT_RE.test(media.url || '') || WEBP_EXT_RE.test(media.name || '');
+}
+
+/**
+ * Ensures an uploaded image file is JPEG for Instagram Graph API compatibility.
+ * - Existing JPEG files are returned 100% untouched byte-for-byte.
+ * - Videos and SVGs are returned untouched.
+ * - PNG/WebP/AVIF/GIF images are converted to high-quality JPEG (0.94) on a white background.
+ */
+export async function ensureJpegForInstagram(
+  file: File,
+  quality = 0.94,
+): Promise<{ file: File; converted: boolean }> {
+  if (isVideoFile(file)) return { file, converted: false };
+  const lowerName = (file.name || '').toLowerCase();
+  if (
+    file.type === 'image/jpeg' ||
+    file.type === 'image/jpg' ||
+    /\.jpe?g$/i.test(lowerName) ||
+    file.type === 'image/svg+xml' ||
+    /\.svg$/i.test(lowerName)
+  ) {
+    return { file, converted: false };
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(objectUrl);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { file, converted: false };
+
+    // Fill white background so transparent PNGs/WebPs don't turn black in JPEG
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const jpegBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', quality),
+    );
+    if (!jpegBlob) return { file, converted: false };
+
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'product-image';
+    const convertedFile = new File([jpegBlob], `${baseName}.jpg`, {
+      type: 'image/jpeg',
+      lastModified: Date.now(),
+    });
+    return { file: convertedFile, converted: true };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
+ * Converts an already-uploaded image URL into a high-quality JPEG File
+ * compatible with Instagram Graph API auto-publishing.
+ */
+export async function convertImageUrlToJpegFile(
+  imageUrl: string,
+  imageName: string,
+  quality = 0.94,
+): Promise<{ file: File; originalBytes: number; nextBytes: number } | null> {
+  const blob = await urlToBlob(imageUrl);
+  if (blob.type === 'image/jpeg' || blob.type === 'image/svg+xml') {
+    return null;
+  }
+
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(objectUrl);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('تعذر تهيئة معالج الصور في المتصفح.');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const jpegBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', quality),
+    );
+    if (!jpegBlob) throw new Error('تعذر تحويل الصورة إلى JPEG.');
+
+    const baseName = imageName.replace(/\.[^.]+$/, '') || 'product-image';
+    const file = new File([jpegBlob], `${baseName}.jpg`, {
+      type: 'image/jpeg',
+      lastModified: Date.now(),
+    });
+    return { file, originalBytes: blob.size, nextBytes: jpegBlob.size };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function inspectImageAspectRatio(
+  imageUrl: string,
+): Promise<{ width: number; height: number; ratio: number } | null> {
+  try {
+    const img = await loadImage(imageUrl);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) return null;
+    return { width, height, ratio: width / height };
+  } catch {
+    return null;
+  }
 }
 
 export function formatBytesShort(bytes?: number): string {

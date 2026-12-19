@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Archive,
   ArrowUpDown,
   CalendarDays,
   Edit3,
@@ -16,21 +17,18 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthGate } from './components/AuthGate';
 import { BrandLogo } from './components/BrandLogo';
 import { PlatformIcon } from './components/PlatformIcon';
-import { PlatformLinksModal } from './components/PlatformLinksModal';
 import { ProductCard, type PublishStatePatch } from './components/ProductCard';
-import { ProductDetailModal } from './components/ProductDetailModal';
-import { type EditorTab, ProductEditorModal } from './components/ProductEditorModal';
-import { SettingsModal } from './components/SettingsModal';
+import type { EditorTab } from './components/ProductEditorModal';
 import { StorageUsageBar } from './components/StorageUsageBar';
-import { WeeklyScheduleView } from './components/WeeklyScheduleView';
 import { PLATFORMS } from './constants/platforms';
 import {
   archiveProductImages,
   cancelMetaPublishRequest,
+  convertProductImagesToJpeg,
   createProduct,
   deleteProduct,
   deleteProductCloudVideos,
@@ -59,7 +57,25 @@ import type {
   PublishTarget,
   StorageUsageStats,
 } from './types';
-import { getSocialLifecycleState, validateProductForMeta } from './utils/scheduleUtils';
+import { isVideoMedia } from './utils/imageUtils';
+import { getSocialLifecycleState, isScheduledInPast, normalizeScheduledAt, validateProductForMeta } from './utils/scheduleUtils';
+import { getStoreReadinessInfo } from './utils/storeUtils';
+
+const PlatformLinksModal = lazy(() =>
+  import('./components/PlatformLinksModal').then((m) => ({ default: m.PlatformLinksModal })),
+);
+const ProductDetailModal = lazy(() =>
+  import('./components/ProductDetailModal').then((m) => ({ default: m.ProductDetailModal })),
+);
+const ProductEditorModal = lazy(() =>
+  import('./components/ProductEditorModal').then((m) => ({ default: m.ProductEditorModal })),
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
+const WeeklyScheduleView = lazy(() =>
+  import('./components/WeeklyScheduleView').then((m) => ({ default: m.WeeklyScheduleView })),
+);
 
 type StatusFilter =
   | 'all'
@@ -88,10 +104,15 @@ export function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [storeReadinessFilter, setStoreReadinessFilter] = useState<'all' | 'ready' | 'needs_prep'>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
   const [sortMode, setSortMode] = useState<SortMode>('updated');
   const [viewMode, setViewMode] = useState<'cards' | 'week'>('cards');
   const [refreshing, setRefreshing] = useState(false);
+  const [bulkCleanupProgress, setBulkCleanupProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
@@ -310,12 +331,19 @@ export function App() {
     let socialScheduled = 0;
     let socialPublished = 0;
     let storePending = 0;
+    let storeReady = 0;
+    let storeNeedsPrep = 0;
     let metaPending = 0;
     let completed = 0;
 
     for (const p of products) {
       if (p.isPublished) completed += 1;
-      if (p.publishTarget === 'social_store' && !p.storePublished) storePending += 1;
+      if (p.publishTarget === 'social_store' && !p.storePublished) {
+        storePending += 1;
+        const r = getStoreReadinessInfo(p);
+        if (r.status === 'ready') storeReady += 1;
+        else storeNeedsPrep += 1;
+      }
 
       const isReschedulePending = Boolean(
         p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval'),
@@ -334,10 +362,44 @@ export function App() {
       socialScheduled,
       socialPublished,
       storePending,
+      storeReady,
+      storeNeedsPrep,
       metaPending,
       completed,
     };
   }, [products, nowTick]);
+
+  const bulkCleanupStats = useMemo(() => {
+    if (!cloudMode) {
+      return { eligible: [] as Product[], webpProducts: 0, videoProducts: 0, videoBytes: 0 };
+    }
+    const eligible: Product[] = [];
+    let webpProducts = 0;
+    let videoProducts = 0;
+    let videoBytes = 0;
+
+    for (const p of products) {
+      const isReschedulePending = Boolean(
+        p.socialPublished && (p.metaStatus === 'ready' || p.metaStatus === 'awaiting_approval'),
+      );
+      if (isReschedulePending || getSocialLifecycleState(p, nowTick) !== 'published_live') {
+        continue;
+      }
+      const needsWebp =
+        !p.imagesArchived && p.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
+      const cloudVideos = p.images.filter((img) => Boolean(img.path) && isVideoMedia(img));
+      const hasVideos = cloudVideos.length > 0;
+      if (!needsWebp && !hasVideos) continue;
+      eligible.push(p);
+      if (needsWebp) webpProducts += 1;
+      if (hasVideos) {
+        videoProducts += 1;
+        videoBytes += cloudVideos.reduce((sum, v) => sum + (v.sizeBytes ?? 0), 0);
+      }
+    }
+
+    return { eligible, webpProducts, videoProducts, videoBytes };
+  }, [cloudMode, products, nowTick]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -352,11 +414,13 @@ export function App() {
       if (statusFilter === 'social_scheduled' && state !== 'scheduled_future') return false;
       if (statusFilter === 'social_published' && state !== 'published_live') return false;
       if (statusFilter === 'meta_pending' && state !== 'meta_pending') return false;
-      if (
-        statusFilter === 'store_pending' &&
-        (p.publishTarget !== 'social_store' || p.storePublished)
-      ) {
-        return false;
+      if (statusFilter === 'store_pending') {
+        if (p.publishTarget !== 'social_store' || p.storePublished) return false;
+        if (storeReadinessFilter !== 'all') {
+          const r = getStoreReadinessInfo(p);
+          if (storeReadinessFilter === 'ready' && r.status !== 'ready') return false;
+          if (storeReadinessFilter === 'needs_prep' && r.status !== 'needs_prep') return false;
+        }
       }
 
       if (targetFilter !== 'all' && p.publishTarget !== targetFilter) return false;
@@ -380,7 +444,7 @@ export function App() {
     }
 
     return list;
-  }, [products, searchQuery, statusFilter, targetFilter, sortMode, nowTick]);
+  }, [products, searchQuery, statusFilter, storeReadinessFilter, targetFilter, sortMode, nowTick]);
 
   const handleSaveProduct = async (draft: ProductDraft, existingId?: string) => {
     setEditorNotice(null);
@@ -525,6 +589,152 @@ export function App() {
     }
   };
 
+  const handleConvertProductToJpeg = async (product: Product) => {
+    setError(null);
+    setNoticeBanner(null);
+    try {
+      const { product: updated, convertedCount } = await convertProductImagesToJpeg(
+        product,
+        cloudSettings,
+      );
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+      void refreshStorageUsage();
+      setNoticeBanner({
+        type: 'info',
+        text:
+          convertedCount > 0
+            ? `تم تحويل ${convertedCount.toLocaleString('ar-EG')} صورة للمنتج «${product.name}» إلى JPEG عالية الجودة لتوافق النشر التلقائي على إنستجرام.`
+            : `جميع صور «${product.name}» متوافقة بالفعل بصيغة JPEG.`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تحويل الصور إلى JPEG.');
+    }
+  };
+
+  const handleQuickSchedule = async (product: Product, scheduledAt: string) => {
+    setError(null);
+    setNoticeBanner(null);
+    const normalized = normalizeScheduledAt(scheduledAt);
+    if (!normalized) return;
+    const prevNorm = normalizeScheduledAt(product.scheduledAt);
+    const wasQueued = Boolean(
+      product.socialPublished ||
+        product.metaStatus === 'scheduled' ||
+        product.metaStatus === 'ready' ||
+        product.metaStatus === 'awaiting_approval',
+    );
+    const shouldReschedule = Boolean(
+      wasQueued && normalized !== prevNorm && !isScheduledInPast(normalized),
+    );
+    try {
+      const updated = await updateProductPublishState(
+        product.id,
+        {
+          publishTarget: product.publishTarget,
+          socialPublished: product.socialPublished,
+          storePublished: product.storePublished,
+          scheduledAt: normalized,
+          ...(shouldReschedule && prevNorm
+            ? { previousScheduledAt: prevNorm }
+            : product.previousScheduledAt
+              ? { previousScheduledAt: product.previousScheduledAt }
+              : {}),
+          ...(product.fbPostId ? { fbPostId: product.fbPostId } : {}),
+          metaStatus: shouldReschedule ? 'ready' : product.metaStatus,
+          imagesArchived: Boolean(product.imagesArchived),
+          ...(product.storeData ? { storeData: product.storeData } : {}),
+          ...(shouldReschedule
+            ? {
+                metaRequestId:
+                  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+                    ? crypto.randomUUID()
+                    : `req-${Date.now()}`,
+                metaRequestedAt: new Date().toISOString(),
+              }
+            : {
+                ...(product.metaRequestId ? { metaRequestId: product.metaRequestId } : {}),
+                ...(product.metaRequestedAt ? { metaRequestedAt: product.metaRequestedAt } : {}),
+              }),
+        },
+        cloudSettings,
+      );
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+      setNoticeBanner({
+        type: 'info',
+        text: `تم تعيين موعد «${product.name}» بنجاح.`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تعيين موعد المنشور.');
+    }
+  };
+
+  const handleBulkCloudCleanup = async () => {
+    const queue = bulkCleanupStats.eligible;
+    if (queue.length === 0 || bulkCleanupProgress) return;
+    setError(null);
+    setNoticeBanner(null);
+    setBulkCleanupProgress({ done: 0, total: queue.length });
+
+    let totalSavedBytes = 0;
+    let totalVideosRemoved = 0;
+    let totalWebpConverted = 0;
+    const errors: string[] = [];
+
+    for (let i = 0; i < queue.length; i += 1) {
+      let current = queue[i];
+      try {
+        const needsWebp =
+          !current.imagesArchived &&
+          current.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
+        if (needsWebp) {
+          const res = await archiveProductImages(current, cloudSettings);
+          current = res.product;
+          totalSavedBytes += res.savedBytes;
+          totalWebpConverted += res.archivedCount;
+          setProducts((prev) => prev.map((p) => (p.id === current.id ? current : p)));
+        }
+
+        const hasVideos = current.images.some((img) => Boolean(img.path) && isVideoMedia(img));
+        if (hasVideos) {
+          const res = await deleteProductCloudVideos(current, cloudSettings);
+          current = res.product;
+          totalSavedBytes += res.freedBytes;
+          totalVideosRemoved += res.removedCount;
+          setProducts((prev) => prev.map((p) => (p.id === current.id ? current : p)));
+        }
+      } catch (err) {
+        errors.push(`«${current.name}»: ${err instanceof Error ? err.message : 'خطأ'}`);
+      }
+      setBulkCleanupProgress({ done: i + 1, total: queue.length });
+    }
+
+    setBulkCleanupProgress(null);
+    void refreshStorageUsage();
+
+    const savedText =
+      totalSavedBytes >= 1024 * 1024
+        ? `${(totalSavedBytes / (1024 * 1024)).toFixed(2)} MB`
+        : totalSavedBytes > 0
+          ? `${Math.round(totalSavedBytes / 1024)} KB`
+          : '';
+    const summaryParts: string[] = [];
+    if (totalWebpConverted > 0) {
+      summaryParts.push(`تحويل ${totalWebpConverted.toLocaleString('ar-EG')} صورة إلى WebP`);
+    }
+    if (totalVideosRemoved > 0) {
+      summaryParts.push(`حذف ${totalVideosRemoved.toLocaleString('ar-EG')} فيديو سحابي`);
+    }
+    if (errors.length > 0) {
+      setError(`تعذر تنظيف بعض المنتجات: ${errors.join(' • ')}`);
+    }
+    if (summaryParts.length > 0) {
+      setNoticeBanner({
+        type: 'info',
+        text: `اكتمل التنظيف المجمّع (${summaryParts.join(' + ')})${savedText ? ` وتوفير ${savedText} من مساحة Supabase` : ''}.`,
+      });
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deletingProduct) return;
     setDeleteLoading(true);
@@ -581,15 +791,17 @@ export function App() {
           onOpenSettings={() => setSettingsOpen(true)}
         />
         {settingsOpen && (
-          <SettingsModal
-            settings={cloudSettings}
-            productCount={products.length}
-            onClose={() => setSettingsOpen(false)}
-            onSaveSettings={handleSaveSettings}
-            onExportJson={() => exportProductsJson(products)}
-            onImportJson={(txt) => setProducts(importLocalProductsJson(txt))}
-            onResetDemo={() => setProducts(resetLocalDemoProducts())}
-          />
+          <Suspense fallback={null}>
+            <SettingsModal
+              settings={cloudSettings}
+              productCount={products.length}
+              onClose={() => setSettingsOpen(false)}
+              onSaveSettings={handleSaveSettings}
+              onExportJson={() => exportProductsJson(products)}
+              onImportJson={(txt) => setProducts(importLocalProductsJson(txt))}
+              onResetDemo={() => setProducts(resetLocalDemoProducts())}
+            />
+          </Suspense>
         )}
       </>
     );
@@ -922,6 +1134,95 @@ export function App() {
           </div>
         </section>
 
+        {/* Store Readiness Sub-Filter (only inside "باقي المتجر") */}
+        {statusFilter === 'store_pending' && (
+          <div className="flex flex-wrap items-center gap-2 px-1">
+            <span className="text-xs font-bold text-stone-500">جاهزية الرفع للمتجر:</span>
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-stone-200/80">
+              {(
+                [
+                  { key: 'all', label: 'الكل', count: counts.storePending },
+                  { key: 'ready', label: 'جاهز للرفع للمتجر', count: counts.storeReady },
+                  { key: 'needs_prep', label: 'ناقص تجهيز', count: counts.storeNeedsPrep },
+                ] as const
+              ).map((sub) => {
+                const active = storeReadinessFilter === sub.key;
+                return (
+                  <button
+                    key={sub.key}
+                    type="button"
+                    onClick={() => setStoreReadinessFilter(sub.key)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                      active
+                        ? sub.key === 'ready'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#18181B] text-white'
+                        : 'text-stone-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    <span>{sub.label}</span>
+                    <span className={`tabular-nums text-[11px] ${active ? 'opacity-85' : 'text-stone-400'}`}>
+                      {sub.count.toLocaleString('ar-EG')}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 1-Click Bulk Cloud Cleanup Banner (only when published_live items can be optimized/cleaned) */}
+        {cloudMode && bulkCleanupStats.eligible.length > 0 && (
+          <div className="px-4 py-3 rounded-2xl bg-white border border-stone-200/90 shadow-[0_1px_2px_rgba(24,24,27,0.03)] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-xl bg-stone-100 text-zinc-800 flex items-center justify-center shrink-0">
+                <Archive className="w-4 h-4" />
+              </span>
+              <div className="text-xs sm:text-sm min-w-0">
+                <span className="font-extrabold text-zinc-900">صيانة سريعة للسحابة:</span>{' '}
+                <span className="text-stone-600 font-semibold">
+                  {[
+                    bulkCleanupStats.webpProducts > 0
+                      ? `${bulkCleanupStats.webpProducts.toLocaleString('ar-EG')} منتج منشور جاهز للتحويل لـ WebP`
+                      : null,
+                    bulkCleanupStats.videoProducts > 0
+                      ? `${bulkCleanupStats.videoProducts.toLocaleString('ar-EG')} فيديو سحابي منشور${
+                          bulkCleanupStats.videoBytes > 0
+                            ? ` (~${(bulkCleanupStats.videoBytes / (1024 * 1024)).toFixed(1)} MB)`
+                            : ''
+                        }`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={bulkCleanupProgress !== null}
+              onClick={() => void handleBulkCloudCleanup()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181B] hover:bg-zinc-800 disabled:opacity-60 text-white text-xs font-extrabold transition-colors shrink-0"
+            >
+              {bulkCleanupProgress ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>
+                    جاري التنظيف {bulkCleanupProgress.done.toLocaleString('ar-EG')}/
+                    {bulkCleanupProgress.total.toLocaleString('ar-EG')}...
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Archive className="w-3.5 h-3.5" />
+                  <span>تنظيف السحابة الآن</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
         {/* Storage Danger Alert (>85%) */}
         {storageUsage && storageUsage.percent > 85 && (
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold flex items-center gap-2.5">
@@ -991,12 +1292,22 @@ export function App() {
             )}
           </div>
         ) : viewMode === 'week' ? (
-          <WeeklyScheduleView
-            products={filteredProducts}
-            now={nowTick}
-            onOpen={(p) => setActiveProductId(p.id)}
-            onEdit={(p, tab) => openEditor(p, tab ?? 'social')}
-          />
+          <Suspense
+            fallback={
+              <div className="py-16 flex flex-col items-center justify-center gap-2 text-stone-500">
+                <Loader2 className="w-6 h-6 animate-spin text-[#EA580C]" />
+                <span className="text-xs font-semibold">جاري تجهيز جدول الأسبوع...</span>
+              </div>
+            }
+          >
+            <WeeklyScheduleView
+              products={filteredProducts}
+              now={nowTick}
+              onOpen={(p) => setActiveProductId(p.id)}
+              onEdit={(p, tab) => openEditor(p, tab ?? 'social')}
+              onQuickSchedule={handleQuickSchedule}
+            />
+          </Suspense>
         ) : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredProducts.map((product) => (
@@ -1013,6 +1324,7 @@ export function App() {
                 onCancelMetaPublish={handleCancelMetaPublish}
                 onArchiveImages={handleArchiveProductImages}
                 onDeleteCloudVideos={handleDeleteProductCloudVideos}
+                onConvertToJpeg={handleConvertProductToJpeg}
               />
             ))}
           </section>
@@ -1021,66 +1333,74 @@ export function App() {
 
       {/* Product Detail Modal */}
       {activeProduct && (
-        <ProductDetailModal
-          key={activeProduct.id}
-          product={activeProduct}
-          platformLinks={cloudSettings.platformLinks}
-          cloudMode={cloudMode}
-          now={nowTick}
-          onClose={() => setActiveProductId(null)}
-          onEdit={(p, tab) => {
-            setActiveProductId(null);
-            openEditor(p, tab ?? 'basics');
-          }}
-          onDelete={(p) => setDeletingProduct(p)}
-          onOpenPlatformLinks={() => setLinksOpen(true)}
-          onUpdatePublishState={handleUpdatePublishState}
-          onRequestMetaPublish={handleRequestMetaPublish}
-          onCancelMetaPublish={handleCancelMetaPublish}
-          onArchiveImages={handleArchiveProductImages}
-          onDeleteCloudVideos={handleDeleteProductCloudVideos}
-        />
+        <Suspense fallback={null}>
+          <ProductDetailModal
+            key={activeProduct.id}
+            product={activeProduct}
+            platformLinks={cloudSettings.platformLinks}
+            cloudMode={cloudMode}
+            now={nowTick}
+            onClose={() => setActiveProductId(null)}
+            onEdit={(p, tab) => {
+              setActiveProductId(null);
+              openEditor(p, tab ?? 'basics');
+            }}
+            onDelete={(p) => setDeletingProduct(p)}
+            onOpenPlatformLinks={() => setLinksOpen(true)}
+            onUpdatePublishState={handleUpdatePublishState}
+            onRequestMetaPublish={handleRequestMetaPublish}
+            onCancelMetaPublish={handleCancelMetaPublish}
+            onArchiveImages={handleArchiveProductImages}
+            onDeleteCloudVideos={handleDeleteProductCloudVideos}
+          />
+        </Suspense>
       )}
 
       {/* Product Add/Edit 3-Step Modal */}
       {editingProduct !== undefined && (
-        <ProductEditorModal
-          key={editingProduct ? `${editingProduct.id}-${editorInitialTab}` : `new-${editorInitialTab}`}
-          initialProduct={editingProduct}
-          initialTab={editorInitialTab}
-          initialNotice={editorNotice}
-          existingProducts={products}
-          cloudSettings={cloudSettings}
-          storageUsage={storageUsage}
-          onStorageChanged={() => void refreshStorageUsage()}
-          onClose={() => {
-            setEditorNotice(null);
-            setEditingProduct(undefined);
-          }}
-          onSave={handleSaveProduct}
-        />
+        <Suspense fallback={null}>
+          <ProductEditorModal
+            key={editingProduct ? `${editingProduct.id}-${editorInitialTab}` : `new-${editorInitialTab}`}
+            initialProduct={editingProduct}
+            initialTab={editorInitialTab}
+            initialNotice={editorNotice}
+            existingProducts={products}
+            cloudSettings={cloudSettings}
+            storageUsage={storageUsage}
+            onStorageChanged={() => void refreshStorageUsage()}
+            onClose={() => {
+              setEditorNotice(null);
+              setEditingProduct(undefined);
+            }}
+            onSave={handleSaveProduct}
+          />
+        </Suspense>
       )}
 
       {/* Fixed Platform Links Modal */}
       {linksOpen && (
-        <PlatformLinksModal
-          links={cloudSettings.platformLinks}
-          onClose={() => setLinksOpen(false)}
-          onSave={handleSavePlatformLinks}
-        />
+        <Suspense fallback={null}>
+          <PlatformLinksModal
+            links={cloudSettings.platformLinks}
+            onClose={() => setLinksOpen(false)}
+            onSave={handleSavePlatformLinks}
+          />
+        </Suspense>
       )}
 
       {/* Settings Modal */}
       {settingsOpen && (
-        <SettingsModal
-          settings={cloudSettings}
-          productCount={products.length}
-          onClose={() => setSettingsOpen(false)}
-          onSaveSettings={handleSaveSettings}
-          onExportJson={() => exportProductsJson(products)}
-          onImportJson={(txt) => setProducts(importLocalProductsJson(txt))}
-          onResetDemo={() => setProducts(resetLocalDemoProducts())}
-        />
+        <Suspense fallback={null}>
+          <SettingsModal
+            settings={cloudSettings}
+            productCount={products.length}
+            onClose={() => setSettingsOpen(false)}
+            onSaveSettings={handleSaveSettings}
+            onExportJson={() => exportProductsJson(products)}
+            onImportJson={(txt) => setProducts(importLocalProductsJson(txt))}
+            onResetDemo={() => setProducts(resetLocalDemoProducts())}
+          />
+        </Suspense>
       )}
 
       {/* Delete Confirmation Dialog */}
