@@ -9,8 +9,9 @@ interface StorageUsageBarProps {
 export function StorageUsageBar({ usage, variant = 'bar' }: StorageUsageBarProps) {
   if (!usage) return null;
 
+  const videoMB = usage.videoBytes / (1024 * 1024);
   const isDanger = usage.percent > 85;
-  const isWarning = usage.percent >= 65 && usage.percent <= 85;
+  const isWarning = !isDanger && (usage.percent >= 55 || videoMB >= 300);
 
   const dotColor = isDanger
     ? 'bg-rose-500'
@@ -24,12 +25,17 @@ export function StorageUsageBar({ usage, variant = 'bar' }: StorageUsageBarProps
       ? 'bg-amber-500'
       : 'bg-emerald-500';
 
+  const breakdownText =
+    usage.videoCount > 0
+      ? `${usage.imageCount.toLocaleString('ar-EG')} صورة • ${usage.videoCount.toLocaleString('ar-EG')} فيديو (${videoMB.toFixed(1)} MB)`
+      : `${usage.imageCount.toLocaleString('ar-EG')} صورة`;
+
   if (variant === 'pill') {
     const usedText = usage.totalMB < 10 ? usage.totalMB.toFixed(1) : Math.round(usage.totalMB).toString();
     const limitText = usage.limitMB === 1024 ? '1 GB' : `${usage.limitMB} MB`;
     return (
       <div
-        title={`مساحة صور Supabase: ${usage.totalMB.toFixed(2)} MB من أصل ${usage.limitMB} MB (${usage.fileCount} صورة)`}
+        title={`مساحة Supabase: ${usage.totalMB.toFixed(2)} MB من أصل ${usage.limitMB} MB (${breakdownText})`}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
           isDanger
             ? 'bg-rose-50 border-rose-200 text-rose-700'
@@ -68,6 +74,7 @@ export function StorageUsageBar({ usage, variant = 'bar' }: StorageUsageBarProps
             <span dir="ltr" className="tabular-nums font-extrabold text-zinc-900">
               {usage.totalMB.toFixed(2)} MB / {usage.limitMB} MB
             </span>
+            <span className="text-stone-400 font-semibold mr-1.5">({breakdownText})</span>
           </span>
         </span>
         <span
@@ -89,7 +96,12 @@ export function StorageUsageBar({ usage, variant = 'bar' }: StorageUsageBarProps
 
       {isDanger && (
         <p className="text-[11px] font-semibold text-rose-700 leading-snug">
-          اقتربت المساحة المجانية (1 GB) من الامتلاء — يمكنك استخدام «تخفيف صور الأرشيف» للمنتجات المكتملة.
+          تنبيه عاجل: اقتربت المساحة المجانية (1 GB) من الامتلاء — استخدم «تخفيف صور الأرشيف» أو احذف الفيديوهات القديمة للمنتجات المنتهية.
+        </p>
+      )}
+      {isWarning && (
+        <p className="text-[11px] font-semibold text-amber-800 leading-snug">
+          ملاحظة استهلاك: تجاوزت المساحة ٥٥٪ أو حجم الفيديوهات ٣٠٠ MB — حافظ على خفة الفيديوهات واحذف فيديوهات المنتجات القديمة بعد النشر لحماية حد الـ 1 GB والـ 5 GB نقل شهري.
         </p>
       )}
     </div>

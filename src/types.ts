@@ -37,12 +37,18 @@ export interface StoreProductData {
   storeStatus: 'draft' | 'published';
 }
 
+export type MediaKind = 'image' | 'video';
+
 export interface StorageUsageStats {
   totalBytes: number;
   totalMB: number;
   limitMB: number;
   percent: number;
   fileCount: number;
+  imageCount: number;
+  videoCount: number;
+  imageBytes: number;
+  videoBytes: number;
 }
 
 export interface ProductImage {
@@ -50,6 +56,8 @@ export interface ProductImage {
   url: string;
   name: string;
   path?: string;
+  type?: MediaKind;
+  sizeBytes?: number;
 }
 
 export type PlatformContent = Record<PlatformKey, string>;

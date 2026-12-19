@@ -11,6 +11,9 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_COPYWRITER_DIR = 'D:\\Copywriter';
 const STORAGE_BUCKET = 'product-images';
 const SYNC_MARKER_FILENAME = '.kazameza-social.json';
+const FREE_STORAGE_LIMIT_MB = 1024;
+const MAX_VIDEO_MB = 25;
+const WARN_VIDEO_MB = 8;
 
 const IMAGE_MIME_BY_EXT = {
   '.jpg': 'image/jpeg',
@@ -19,6 +22,13 @@ const IMAGE_MIME_BY_EXT = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.avif': 'image/avif',
+};
+
+const VIDEO_MIME_BY_EXT = {
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.m4v': 'video/mp4',
 };
 
 function parseArgs(argv) {
@@ -77,7 +87,6 @@ async function parsePostsHistoryTitles(copywriterDir) {
         .split('|')
         .slice(1, -1)
         .map((c) => c.trim());
-      // Columns: | الرقم | المجلد | التاريخ | المنتج | ...
       if (cells.length < 4) continue;
       const folderCell = cells[1].replace(/^`|`$/g, '').trim();
       const productName = cells[3].trim();
@@ -88,7 +97,7 @@ async function parsePostsHistoryTitles(copywriterDir) {
       titleByFolder.set(baseName, productName);
     }
   } catch {
-    // posts_history.md is optional; fallback title extraction will be used
+    // posts_history.md is optional
   }
   return titleByFolder;
 }
@@ -97,7 +106,6 @@ function extractProductTitle(folderName, postText, historyTitle) {
   if (historyTitle && historyTitle.trim()) {
     return historyTitle.trim();
   }
-  // Fallback 1: look for product heading line starting with # (skipping hashtags line at bottom)
   const lines = postText.split(/\r?\n/).map((l) => l.trim());
   for (const line of lines.slice(0, 8)) {
     if (line.startsWith('#') && !line.startsWith('#الأكثر') && line.includes(' ')) {
@@ -108,7 +116,6 @@ function extractProductTitle(folderName, postText, historyTitle) {
       if (cleaned.length >= 4) return cleaned;
     }
   }
-  // Fallback 2: folder name without numeric prefix
   return folderName.replace(/^\d+[_-]+/, '').replace(/_/g, ' ').trim() || folderName;
 }
 
@@ -147,21 +154,99 @@ async function listProductFolders(productsDir, singleFolder) {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
-async function collectImages(folderPath) {
+async function collectMediaFiles(folderPath) {
   const entries = await fs.readdir(folderPath, { withFileTypes: true });
-  return entries
-    .filter((entry) => {
-      if (!entry.isFile()) return false;
-      const ext = path.extname(entry.name).toLowerCase();
-      return Boolean(IMAGE_MIME_BY_EXT[ext]);
-    })
-    .map((entry) => ({
-      name: entry.name,
-      fullPath: path.join(folderPath, entry.name),
-      ext: path.extname(entry.name).toLowerCase(),
-      mime: IMAGE_MIME_BY_EXT[path.extname(entry.name).toLowerCase()],
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const images = [];
+  const videos = [];
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const ext = path.extname(entry.name).toLowerCase();
+    const fullPath = path.join(folderPath, entry.name);
+    if (IMAGE_MIME_BY_EXT[ext]) {
+      const stat = await fs.stat(fullPath);
+      images.push({
+        name: entry.name,
+        fullPath,
+        ext,
+        mime: IMAGE_MIME_BY_EXT[ext],
+        type: 'image',
+        sizeBytes: stat.size,
+      });
+    } else if (VIDEO_MIME_BY_EXT[ext]) {
+      const stat = await fs.stat(fullPath);
+      const sizeMB = stat.size / (1024 * 1024);
+      if (sizeMB > MAX_VIDEO_MB) {
+        console.warn(
+          `[WARN] Skipping oversized video ${entry.name} (${sizeMB.toFixed(1)} MB > ${MAX_VIDEO_MB} MB safe limit)`,
+        );
+        continue;
+      }
+      if (sizeMB > WARN_VIDEO_MB) {
+        console.warn(
+          `[WARN] Video ${entry.name} is ${sizeMB.toFixed(1)} MB (recommended <= ${WARN_VIDEO_MB} MB to protect Supabase 1 GB storage / 5 GB monthly egress)`,
+        );
+      }
+      videos.push({
+        name: entry.name,
+        fullPath,
+        ext,
+        mime: VIDEO_MIME_BY_EXT[ext],
+        type: 'video',
+        sizeBytes: stat.size,
+      });
+    }
+  }
+
+  // Always order images first (so image_01 is cover), followed by videos
+  images.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  videos.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return [...images, ...videos];
+}
+
+async function uploadMediaList(supabase, mediaFiles) {
+  const uploadedItems = [];
+  const uploadedPaths = [];
+
+  try {
+    for (const item of mediaFiles) {
+      const buffer = await fs.readFile(item.fullPath);
+      const itemId = crypto.randomUUID();
+      const cleanExt = item.ext.replace(/^\./, '') || (item.type === 'video' ? 'mp4' : 'jpg');
+      const storagePath = `products/${Date.now()}-${itemId}.${cleanExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(storagePath, buffer, {
+          upsert: false,
+          contentType: item.mime,
+        });
+
+      if (uploadError) {
+        throw new Error(`Failed uploading ${item.type} ${item.name}: ${uploadError.message}`);
+      }
+
+      uploadedPaths.push(storagePath);
+      const { data: publicUrlData } = supabase.storage
+        .from(STORAGE_BUCKET)
+        .getPublicUrl(storagePath);
+
+      uploadedItems.push({
+        id: itemId,
+        name: item.name,
+        url: publicUrlData.publicUrl,
+        path: storagePath,
+        type: item.type,
+        sizeBytes: buffer.length,
+      });
+    }
+    return { uploadedItems, uploadedPaths };
+  } catch (err) {
+    if (uploadedPaths.length > 0) {
+      await supabase.storage.from(STORAGE_BUCKET).remove(uploadedPaths);
+    }
+    throw err;
+  }
 }
 
 async function syncFolder(supabase, folder, historyTitles, options) {
@@ -176,7 +261,6 @@ async function syncFolder(supabase, folder, historyTitles, options) {
     return { status: 'skipped' };
   }
 
-  // Strip UTF-8 BOM if present while keeping exact post formatting verbatim
   const postText = rawPost.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').trim();
   if (!postText) {
     console.log(`[SKIP] ${folder.name}: post.txt is empty`);
@@ -185,27 +269,56 @@ async function syncFolder(supabase, folder, historyTitles, options) {
 
   const postHash = sha256(postText);
   const title = extractProductTitle(folder.name, postText, historyTitles.get(folder.name));
+  const mediaFiles = await collectMediaFiles(folder.fullPath);
   const existingMarker = await readJsonSafe(markerPath);
 
   if (existingMarker?.productId) {
     if (!options.update) {
       const changedNote = existingMarker.postHash && existingMarker.postHash !== postHash
-        ? ' (post.txt modified — run with --update to sync caption)'
+        ? ' (post.txt modified — run with --update to sync)'
         : '';
       console.log(`[ALREADY SYNCED] ${folder.name} -> ${existingMarker.productId}${changedNote}`);
       return { status: 'already_synced', productId: existingMarker.productId };
     }
 
+    const { data: existingRow, error: fetchError } = await supabase
+      .from('products')
+      .select('id, name, images')
+      .eq('id', existingMarker.productId)
+      .single();
+
+    if (fetchError || !existingRow) {
+      throw new Error(
+        `Product ${existingMarker.productId} not found in Supabase: ${fetchError?.message || 'missing row'}`,
+      );
+    }
+
+    const currentMedia = Array.isArray(existingRow.images) ? existingRow.images : [];
+    const existingNames = new Set(currentMedia.map((m) => String(m.name || '').toLowerCase()));
+    const missingMediaFiles = mediaFiles.filter((m) => !existingNames.has(m.name.toLowerCase()));
+
     if (options.dryRun) {
-      console.log(`[DRY-RUN UPDATE] ${folder.name} -> ${existingMarker.productId} ("${title}")`);
+      console.log(
+        `[DRY-RUN UPDATE] ${folder.name} -> ${existingMarker.productId} ("${title}", +${missingMediaFiles.length} new media file(s))`,
+      );
       return { status: 'dry_run' };
     }
 
+    let uploadedItems = [];
+    let uploadedPaths = [];
+    if (missingMediaFiles.length > 0) {
+      const res = await uploadMediaList(supabase, missingMediaFiles);
+      uploadedItems = res.uploadedItems;
+      uploadedPaths = res.uploadedPaths;
+    }
+
+    const mergedMedia = [...currentMedia, ...uploadedItems];
     const now = new Date().toISOString();
     const { data, error } = await supabase
       .from('products')
       .update({
         name: title,
+        images: mergedMedia,
         content: { facebook: postText, instagram: postText },
         updated_at: now,
       })
@@ -214,8 +327,14 @@ async function syncFolder(supabase, folder, historyTitles, options) {
       .single();
 
     if (error || !data) {
+      if (uploadedPaths.length > 0) {
+        await supabase.storage.from(STORAGE_BUCKET).remove(uploadedPaths);
+      }
       throw new Error(`Failed updating product ${existingMarker.productId}: ${error?.message || 'unknown error'}`);
     }
+
+    const imgCount = mergedMedia.filter((m) => m.type !== 'video' && !/\.(mp4|mov|webm|m4v)$/i.test(m.name || '')).length;
+    const vidCount = mergedMedia.length - imgCount;
 
     await fs.writeFile(
       markerPath,
@@ -223,6 +342,8 @@ async function syncFolder(supabase, folder, historyTitles, options) {
         {
           ...existingMarker,
           name: title,
+          imageCount: imgCount,
+          videoCount: vidCount,
           postHash,
           updatedAt: now,
         },
@@ -232,57 +353,30 @@ async function syncFolder(supabase, folder, historyTitles, options) {
       'utf8',
     );
 
-    console.log(`[UPDATED] ${folder.name} -> "${title}" (${data.id})`);
+    console.log(
+      `[UPDATED] ${folder.name} -> "${title}" (${data.id}) | images=${imgCount} | videos=${vidCount} (+${uploadedItems.length} added)`,
+    );
     return { status: 'updated', productId: data.id, name: title };
   }
 
-  const imageFiles = await collectImages(folder.fullPath);
-  if (imageFiles.length === 0) {
-    console.log(`[SKIP] ${folder.name}: no image files found`);
+  if (mediaFiles.length === 0) {
+    console.log(`[SKIP] ${folder.name}: no image or video files found`);
     return { status: 'skipped' };
   }
 
+  const imgFilesCount = mediaFiles.filter((m) => m.type === 'image').length;
+  const vidFilesCount = mediaFiles.filter((m) => m.type === 'video').length;
+
   if (options.dryRun) {
     console.log(
-      `[DRY-RUN UPLOAD] ${folder.name} -> "${title}" (${imageFiles.length} image(s), ${postText.length} chars)`,
+      `[DRY-RUN UPLOAD] ${folder.name} -> "${title}" (${imgFilesCount} image(s), ${vidFilesCount} video(s), ${postText.length} chars)`,
     );
     return { status: 'dry_run' };
   }
 
-  const uploadedImages = [];
-  const uploadedPaths = [];
+  const { uploadedItems, uploadedPaths } = await uploadMediaList(supabase, mediaFiles);
 
   try {
-    for (const img of imageFiles) {
-      const buffer = await fs.readFile(img.fullPath);
-      const imgId = crypto.randomUUID();
-      const cleanExt = img.ext.replace(/^\./, '') || 'jpg';
-      const storagePath = `products/${Date.now()}-${imgId}.${cleanExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from(STORAGE_BUCKET)
-        .upload(storagePath, buffer, {
-          upsert: false,
-          contentType: img.mime,
-        });
-
-      if (uploadError) {
-        throw new Error(`Failed uploading image ${img.name}: ${uploadError.message}`);
-      }
-
-      uploadedPaths.push(storagePath);
-      const { data: publicUrlData } = supabase.storage
-        .from(STORAGE_BUCKET)
-        .getPublicUrl(storagePath);
-
-      uploadedImages.push({
-        id: imgId,
-        name: img.name,
-        url: publicUrlData.publicUrl,
-        path: storagePath,
-      });
-    }
-
     const now = new Date().toISOString();
     const productId = crypto.randomUUID();
     const { data, error: insertError } = await supabase
@@ -291,7 +385,7 @@ async function syncFolder(supabase, folder, historyTitles, options) {
         id: productId,
         name: title,
         notes: '',
-        images: uploadedImages,
+        images: uploadedItems,
         content: {
           facebook: postText,
           instagram: postText,
@@ -322,7 +416,8 @@ async function syncFolder(supabase, folder, historyTitles, options) {
           productId: data.id,
           folderName: folder.name,
           name: title,
-          imageCount: uploadedImages.length,
+          imageCount: imgFilesCount,
+          videoCount: vidFilesCount,
           postHash,
           syncedAt: now,
         },
@@ -333,14 +428,75 @@ async function syncFolder(supabase, folder, historyTitles, options) {
     );
 
     console.log(
-      `[UPLOADED] ${folder.name} -> "${title}" | id=${data.id} | images=${uploadedImages.length} | chars=${postText.length}`,
+      `[UPLOADED] ${folder.name} -> "${title}" | id=${data.id} | images=${imgFilesCount} | videos=${vidFilesCount} | chars=${postText.length}`,
     );
-    return { status: 'uploaded', productId: data.id, name: title, imageCount: uploadedImages.length };
+    return { status: 'uploaded', productId: data.id, name: title };
   } catch (err) {
     if (uploadedPaths.length > 0) {
       await supabase.storage.from(STORAGE_BUCKET).remove(uploadedPaths);
     }
     throw err;
+  }
+}
+
+async function printStorageQuotaReport(supabase) {
+  let totalBytes = 0;
+  let imageCount = 0;
+  let videoCount = 0;
+  let imageBytes = 0;
+  let videoBytes = 0;
+  let offset = 0;
+  const pageSize = 1000;
+
+  while (true) {
+    const { data, error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .list('products', { limit: pageSize, offset });
+
+    if (error) {
+      console.warn('[STORAGE] Could not read storage usage:', error.message);
+      return;
+    }
+
+    const items = data ?? [];
+    for (const item of items) {
+      const size = Number(item.metadata?.size ?? 0);
+      const safeSize = Number.isFinite(size) ? size : 0;
+      totalBytes += safeSize;
+      const isVid =
+        Boolean(item.metadata?.mimetype?.startsWith('video/')) ||
+        /\.(mp4|mov|webm|m4v)$/i.test(item.name || '');
+      if (isVid) {
+        videoCount += 1;
+        videoBytes += safeSize;
+      } else {
+        imageCount += 1;
+        imageBytes += safeSize;
+      }
+    }
+
+    if (items.length < pageSize) break;
+    offset += pageSize;
+  }
+
+  const totalMB = totalBytes / (1024 * 1024);
+  const imageMB = imageBytes / (1024 * 1024);
+  const videoMB = videoBytes / (1024 * 1024);
+  const percent = (totalMB / FREE_STORAGE_LIMIT_MB) * 100;
+  const remainingMB = Math.max(0, FREE_STORAGE_LIMIT_MB - totalMB);
+
+  console.log(
+    `[STORAGE] ${totalMB.toFixed(2)} MB / ${FREE_STORAGE_LIMIT_MB} MB (${percent.toFixed(1)}%) | ${imageCount} images (${imageMB.toFixed(2)} MB) + ${videoCount} videos (${videoMB.toFixed(2)} MB) | Remaining: ${remainingMB.toFixed(2)} MB`,
+  );
+
+  if (percent >= 85) {
+    console.warn(
+      '[ALERT] Supabase Free Storage >= 85%! Archive/delete old published videos & images immediately.',
+    );
+  } else if (percent >= 55 || videoMB >= 300) {
+    console.warn(
+      '[NOTICE] Storage >= 55% or Videos >= 300 MB. Delete videos from finished products to protect 1 GB storage & 5 GB/mo egress.',
+    );
   }
 }
 
@@ -380,6 +536,10 @@ async function main() {
   console.log(
     `Done. uploaded=${uploaded}, updated=${updated}, already_synced=${alreadySynced}, skipped=${skipped}`,
   );
+
+  if (!options.dryRun) {
+    await printStorageQuotaReport(supabase);
+  }
 }
 
 main().catch((err) => {

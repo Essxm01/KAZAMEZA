@@ -13,7 +13,13 @@ import type {
   StorageUsageStats,
   StoreProductData,
 } from '../types';
-import { compressImageToDataUrl, compressImageUrlForArchive } from '../utils/imageUtils';
+import {
+  compressImageToDataUrl,
+  compressImageUrlForArchive,
+  isVideoFile,
+  isVideoMedia,
+  MAX_VIDEO_UPLOAD_MB,
+} from '../utils/imageUtils';
 import { normalizeScheduledAt } from '../utils/scheduleUtils';
 import { normalizeStoreData } from '../utils/storeUtils';
 
@@ -481,19 +487,34 @@ export async function uploadProductImageFile(
   const id = crypto.randomUUID
     ? crypto.randomUUID()
     : `img-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const video = isVideoFile(file);
   const client = getSupabaseClient(settings);
 
   if (!client) {
+    if (video) {
+      throw new Error(
+        'رفع الفيديوهات يتطلب تفعيل المزامنة السحابية (Supabase) لأن مساحة المتصفح المحلية محدودة.',
+      );
+    }
     const dataUrl = await compressImageToDataUrl(file);
     return {
       id,
       name: file.name,
       url: dataUrl,
+      type: 'image',
+      sizeBytes: file.size,
     };
   }
 
+  if (video && file.size > MAX_VIDEO_UPLOAD_MB * 1024 * 1024) {
+    throw new Error(
+      `حجم الفيديو (${(file.size / (1024 * 1024)).toFixed(1)} MB) يتجاوز الحد الآمن (${MAX_VIDEO_UPLOAD_MB} MB). يرجى ضغط الفيديو قبل الرفع لحماية باقة Supabase المجانية.`,
+    );
+  }
+
   const cleanExt =
-    (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    (file.name.split('.').pop() || (video ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '') ||
+    (video ? 'mp4' : 'jpg');
   const storagePath = `products/${Date.now()}-${id}.${cleanExt}`;
 
   // Upload 100% original file without any compression, resizing, or format conversion
@@ -501,11 +522,11 @@ export async function uploadProductImageFile(
     .from(STORAGE_BUCKET)
     .upload(storagePath, file, {
       upsert: false,
-      contentType: file.type || undefined,
+      contentType: file.type || (video ? 'video/mp4' : undefined),
     });
 
   if (uploadError) {
-    throw new Error(`فشل رفع الصورة إلى السحابة: ${uploadError.message}`);
+    throw new Error(`فشل رفع ${video ? 'الفيديو' : 'الصورة'} إلى السحابة: ${uploadError.message}`);
   }
 
   const { data: publicUrlData } = client.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
@@ -514,6 +535,8 @@ export async function uploadProductImageFile(
     name: file.name,
     url: publicUrlData.publicUrl,
     path: storagePath,
+    type: video ? 'video' : 'image',
+    sizeBytes: file.size,
   };
 }
 
@@ -526,6 +549,10 @@ export async function fetchCloudStorageUsage(
   try {
     let totalBytes = 0;
     let fileCount = 0;
+    let imageCount = 0;
+    let videoCount = 0;
+    let imageBytes = 0;
+    let videoBytes = 0;
     let offset = 0;
     const pageSize = 1000;
 
@@ -541,10 +568,22 @@ export async function fetchCloudStorageUsage(
 
       const items = data ?? [];
       for (const item of items) {
-        const size = Number((item.metadata as { size?: number } | null)?.size ?? 0);
+        const meta = item.metadata as { size?: number; mimetype?: string } | null;
+        const size = Number(meta?.size ?? 0);
         if (size > 0 || item.id) {
-          totalBytes += Number.isFinite(size) ? size : 0;
+          const safeSize = Number.isFinite(size) ? size : 0;
+          totalBytes += safeSize;
           fileCount += 1;
+          const isVid =
+            Boolean(meta?.mimetype?.startsWith('video/')) ||
+            /\.(mp4|mov|webm|m4v)$/i.test(item.name || '');
+          if (isVid) {
+            videoCount += 1;
+            videoBytes += safeSize;
+          } else {
+            imageCount += 1;
+            imageBytes += safeSize;
+          }
         }
       }
 
@@ -560,6 +599,10 @@ export async function fetchCloudStorageUsage(
       limitMB: FREE_STORAGE_LIMIT_MB,
       percent,
       fileCount,
+      imageCount,
+      videoCount,
+      imageBytes,
+      videoBytes,
     };
   } catch (err) {
     console.warn('Could not calculate storage usage:', err);
@@ -797,7 +840,7 @@ export async function archiveProductImages(
     throw new Error('لا يمكن تخفيف صور الأرشيف قبل اكتمال نشر المنتج بالكامل.');
   }
 
-  const hasCloudImages = product.images.some((img) => Boolean(img.path));
+  const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
   if (!hasCloudImages) {
     throw new Error('لا توجد صور سحابية لهذا المنتج لتخفيفها.');
   }
@@ -810,7 +853,7 @@ export async function archiveProductImages(
 
   try {
     for (const img of product.images) {
-      if (!img.path) {
+      if (!img.path || isVideoMedia(img)) {
         nextImages.push(img);
         continue;
       }

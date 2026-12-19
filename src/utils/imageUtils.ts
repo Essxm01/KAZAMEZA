@@ -1,5 +1,28 @@
 import type { ProductImage } from '../types';
 
+export const MAX_VIDEO_UPLOAD_MB = 25;
+export const WARN_VIDEO_UPLOAD_MB = 8;
+
+const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v)(\?|$)/i;
+
+export function isVideoFile(file: File): boolean {
+  return file.type.startsWith('video/') || VIDEO_EXT_RE.test(file.name);
+}
+
+export function isVideoMedia(media: Pick<ProductImage, 'type' | 'name' | 'url'>): boolean {
+  if (media.type === 'video') return true;
+  if (media.type === 'image') return false;
+  return VIDEO_EXT_RE.test(media.name || '') || VIDEO_EXT_RE.test(media.url || '');
+}
+
+export function formatBytesShort(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 /**
  * Compresses an uploaded image file in the browser so localStorage stays lightweight
  * while keeping sharp product visual quality.
@@ -143,6 +166,9 @@ function getExtensionFromBlob(blob: Blob, fallbackName: string): string {
   if (blob.type === 'image/jpeg') return 'jpg';
   if (blob.type === 'image/webp') return 'webp';
   if (blob.type === 'image/svg+xml') return 'svg';
+  if (blob.type === 'video/mp4') return 'mp4';
+  if (blob.type === 'video/webm') return 'webm';
+  if (blob.type === 'video/quicktime') return 'mov';
   const match = fallbackName.match(/\.([a-zA-Z0-9]+)$/);
   return match ? match[1] : 'png';
 }
@@ -245,8 +271,9 @@ export async function shareProductImages(
         }
       }
       const ext = getExtensionFromBlob(blob, img.name);
+      const fallbackMime = isVideoMedia(img) ? 'video/mp4' : 'image/jpeg';
       return new File([blob], `${sanitizeFileName(productName)}-${idx + 1}.${ext}`, {
-        type: blob.type || 'image/jpeg',
+        type: blob.type || fallbackMime,
       });
     }),
   );

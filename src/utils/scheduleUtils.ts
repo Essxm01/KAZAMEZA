@@ -1,3 +1,6 @@
+import type { ProductImage } from '../types';
+import { isVideoMedia } from './imageUtils';
+
 const CAIRO_TIMEZONE = 'Africa/Cairo';
 
 interface CairoDateParts {
@@ -268,7 +271,7 @@ export function formatArabicSchedule(scheduledAt: string | null): string {
 }
 
 export function validateProductForMeta(product: {
-  images: { id: string }[];
+  images: ProductImage[];
   content: { instagram: string; facebook: string };
   scheduledAt: string | null;
 }): {
@@ -280,12 +283,13 @@ export function validateProductForMeta(product: {
   const warnings: string[] = [];
   let firstMissingTab: 'basics' | 'social' | undefined;
 
+  const photoCount = product.images.filter((item) => !isVideoMedia(item)).length;
   if (product.images.length === 0) {
-    errors.push('إضافة صورة واحدة على الأقل للمنتج');
+    errors.push('إضافة صورة أو فيديو واحد على الأقل للمنتج');
     firstMissingTab ??= 'basics';
-  } else if (product.images.length > 10) {
+  } else if (photoCount > 10) {
     warnings.push(
-      `المنتج يحتوي على ${product.images.length.toLocaleString('ar-EG')} صورة — الحد الأقصى لإنستجرام هو ١٠ صور في المنشور الواحد.`,
+      `المنتج يحتوي على ${photoCount.toLocaleString('ar-EG')} صورة — الحد الأقصى لإنستجرام هو ١٠ صور في المنشور الواحد.`,
     );
   }
 

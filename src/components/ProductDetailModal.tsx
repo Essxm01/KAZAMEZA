@@ -13,8 +13,10 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  Film,
   Image as ImageIcon,
   Loader2,
+  Play,
   RefreshCw,
   Send,
   Share2,
@@ -31,7 +33,9 @@ import {
   copyImageToClipboard,
   downloadAllImagesAsZip,
   downloadSingleImage,
+  formatBytesShort,
   isMobileShareSupported,
+  isVideoMedia,
   shareProductImages,
 } from '../utils/imageUtils';
 import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
@@ -90,7 +94,7 @@ export function ProductDetailModal({
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
     Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt));
-  const hasCloudImages = product.images.some((img) => Boolean(img.path));
+  const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
   const canArchiveImages =
     cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
   const isStoreProduct = product.publishTarget === 'social_store';
@@ -129,7 +133,7 @@ export function ProductDetailModal({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hasMultiple || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('button, video')) return;
     pointerStartXRef.current = e.clientX;
     setIsDragging(true);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -375,15 +379,30 @@ export function ProductDetailModal({
                         transform: `translateX(calc(-${safeImageIndex * 100}% + ${dragOffset}px))`,
                       }}
                     >
-                      {images.map((img, idx) => (
-                        <img
-                          key={img.id}
-                          src={img.url}
-                          alt={`${product.name} - ${idx + 1}`}
-                          draggable={false}
-                          className="w-full h-full shrink-0 object-contain pointer-events-none select-none"
-                        />
-                      ))}
+                      {images.map((img, idx) =>
+                        isVideoMedia(img) ? (
+                          <div
+                            key={img.id}
+                            className="w-full h-full shrink-0 bg-zinc-950 flex items-center justify-center"
+                          >
+                            <video
+                              src={img.url}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                        ) : (
+                          <img
+                            key={img.id}
+                            src={img.url}
+                            alt={`${product.name} - ${idx + 1}`}
+                            draggable={false}
+                            className="w-full h-full shrink-0 object-contain pointer-events-none select-none"
+                          />
+                        ),
+                      )}
                     </div>
 
                     {hasMultiple && (
@@ -414,7 +433,7 @@ export function ProductDetailModal({
                     )}
                   </div>
 
-                  {/* Image Action Row */}
+                  {/* Media Action Row */}
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -422,7 +441,11 @@ export function ProductDetailModal({
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-bold transition-colors"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>تحميل الصورة</span>
+                      <span>
+                        {isVideoMedia(activeImage)
+                          ? `تحميل الفيديو${activeImage.sizeBytes ? ` (${formatBytesShort(activeImage.sizeBytes)})` : ''}`
+                          : 'تحميل الصورة'}
+                      </span>
                     </button>
 
                     {shareAvailable ? (
@@ -433,9 +456,9 @@ export function ProductDetailModal({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-bold transition-colors"
                       >
                         <Share2 className="w-3.5 h-3.5" />
-                        <span>{shareLoading ? 'جاري...' : hasMultiple ? 'مشاركة كل الصور' : 'مشاركة الصورة'}</span>
+                        <span>{shareLoading ? 'جاري...' : hasMultiple ? 'مشاركة كل الملفات' : 'مشاركة'}</span>
                       </button>
-                    ) : (
+                    ) : !isVideoMedia(activeImage) ? (
                       <button
                         type="button"
                         onClick={handleCopyImage}
@@ -453,7 +476,7 @@ export function ProductDetailModal({
                           </>
                         )}
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
@@ -461,18 +484,29 @@ export function ProductDetailModal({
                 <div className="lg:col-span-4 flex lg:grid lg:grid-cols-3 gap-2 overflow-x-auto pb-1 lg:pb-0 custom-scrollbar">
                   {images.map((img, idx) => {
                     const isActive = idx === safeImageIndex;
+                    const isVid = isVideoMedia(img);
                     return (
                       <button
                         key={img.id}
                         type="button"
                         onClick={() => setActiveImageIndex(idx)}
-                        className={`rounded-xl overflow-hidden border-2 transition-all bg-stone-100 shrink-0 w-16 h-16 lg:w-auto lg:h-auto lg:aspect-square ${
+                        className={`relative rounded-xl overflow-hidden border-2 transition-all bg-stone-100 shrink-0 w-16 h-16 lg:w-auto lg:h-auto lg:aspect-square ${
                           isActive
                             ? 'border-[#18181B]'
                             : 'border-transparent hover:border-stone-300'
                         }`}
                       >
-                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                        {isVid ? (
+                          <div className="w-full h-full bg-zinc-900 text-white flex flex-col items-center justify-center gap-0.5">
+                            <Play className="w-4 h-4 fill-white" />
+                            <span className="inline-flex items-center gap-0.5 text-[9.5px] font-bold text-stone-200">
+                              <Film className="w-2.5 h-2.5" />
+                              <span>فيديو</span>
+                            </span>
+                          </div>
+                        ) : (
+                          <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                        )}
                       </button>
                     );
                   })}

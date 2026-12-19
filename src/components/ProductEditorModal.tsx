@@ -4,7 +4,9 @@ import {
   ArrowRight,
   CalendarClock,
   Check,
+  Film,
   Loader2,
+  Play,
   Save,
   Share2,
   Star,
@@ -25,6 +27,13 @@ import type {
   StorageUsageStats,
   StoreProductData,
 } from '../types';
+import {
+  formatBytesShort,
+  isVideoFile,
+  isVideoMedia,
+  MAX_VIDEO_UPLOAD_MB,
+  WARN_VIDEO_UPLOAD_MB,
+} from '../utils/imageUtils';
 import {
   formatArabicSchedule,
   getEgyptScheduleDays,
@@ -114,6 +123,7 @@ export function ProductEditorModal({
   );
 
   const [uploadingImages, setUploadingImages] = useState(false);
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -232,14 +242,31 @@ export function ProductEditorModal({
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    const files = Array.from(fileList).filter(
+      (f) => f.type.startsWith('image/') || isVideoFile(f),
+    );
     if (files.length === 0) {
-      setError('من فضلك اختر ملفات صور صالحة (JPG, PNG, WebP).');
+      setError('من فضلك اختر صور (JPG, PNG, WebP) أو فيديوهات صالحة (MP4, MOV, WebM).');
       return;
     }
 
+    const oversizedVideo = files.find(
+      (f) => isVideoFile(f) && f.size > MAX_VIDEO_UPLOAD_MB * 1024 * 1024,
+    );
+    if (oversizedVideo) {
+      setError(
+        `الفيديو «${oversizedVideo.name}» حجمه ${(oversizedVideo.size / (1024 * 1024)).toFixed(1)} MB ويتجاوز الحد الآمن (${MAX_VIDEO_UPLOAD_MB} MB). يرجى ضغطه أولاً لحماية باقة Supabase المجانية.`,
+      );
+      return;
+    }
+
+    const heavyVideos = files.filter(
+      (f) => isVideoFile(f) && f.size > WARN_VIDEO_UPLOAD_MB * 1024 * 1024,
+    );
+
     setUploadingImages(true);
     setError(null);
+    setMediaNotice(null);
     try {
       const uploaded: ProductImage[] = [];
       for (const file of files) {
@@ -249,12 +276,27 @@ export function ProductEditorModal({
         }
         uploaded.push(img);
       }
-      setImages((prev) => [...prev, ...uploaded]);
+      setImages((prev) => {
+        const merged = [...prev, ...uploaded];
+        // Keep a photo as cover (index 0) whenever photos exist alongside videos
+        const firstPhotoIdx = merged.findIndex((item) => !isVideoMedia(item));
+        if (firstPhotoIdx > 0 && isVideoMedia(merged[0])) {
+          const copy = [...merged];
+          const [photo] = copy.splice(firstPhotoIdx, 1);
+          return [photo, ...copy];
+        }
+        return merged;
+      });
+      if (heavyVideos.length > 0) {
+        setMediaNotice(
+          `تنبيه للباقة المجانية: حجم الفيديو أكبر من ${WARN_VIDEO_UPLOAD_MB} MB — يُفضّل إبقاء الفيديوهات خفيفة وحذفها من الأرشيف بعد اكتمال النشر لحماية حد الـ 1 GB تخزين والـ 5 GB نقل شهري.`,
+        );
+      }
       if (uploaded.some((img) => Boolean(img.path))) {
         onStorageChanged?.();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'حدث خطأ أثناء رفع الصور.');
+      setError(err instanceof Error ? err.message : 'حدث خطأ أثناء رفع الملفات.');
     } finally {
       setUploadingImages(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -563,24 +605,33 @@ export function ProductEditorModal({
                 </div>
               </div>
 
-              {/* Product Images */}
+              {/* Product Images & Videos */}
               <div className="bg-white rounded-2xl border border-stone-200/80 p-4 sm:p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-sm font-extrabold text-zinc-900">
-                    صور المنتج ({images.length})
+                    صور وفيديوهات المنتج ({images.length})
                   </label>
                   <span className="text-[11px] font-medium text-stone-500">
-                    أول صورة هي الغلاف • رفع بالجودة الأصلية ١٠٠٪
+                    أول صورة هي الغلاف • صور وفيديوهات حتى {MAX_VIDEO_UPLOAD_MB} MB
                   </span>
                 </div>
 
                 <StorageUsageBar usage={storageUsage} variant="bar" />
 
-                {images.length > 10 && (
+                {mediaNotice && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>{mediaNotice}</span>
+                  </div>
+                )}
+
+                {images.filter((item) => !isVideoMedia(item)).length > 10 && (
                   <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                     <span>
-                      يحتوي المنتج على {images.length.toLocaleString('ar-EG')} صورة — الحد الأقصى لمنشور إنستجرام هو ١٠ صور.
+                      يحتوي المنتج على{' '}
+                      {images.filter((item) => !isVideoMedia(item)).length.toLocaleString('ar-EG')}{' '}
+                      صورة — الحد الأقصى لمنشور إنستجرام هو ١٠ صور.
                     </span>
                   </div>
                 )}
@@ -606,7 +657,7 @@ export function ProductEditorModal({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/*,video/mp4,video/webm,video/quicktime"
                     multiple
                     className="hidden"
                     onChange={(e) => void handleFiles(e.target.files)}
@@ -614,16 +665,16 @@ export function ProductEditorModal({
                   {uploadingImages ? (
                     <div className="flex flex-col items-center gap-2 text-[#EA580C]">
                       <Loader2 className="w-6 h-6 animate-spin" />
-                      <span className="text-xs font-bold">جاري رفع الصور بالجودة الأصلية...</span>
+                      <span className="text-xs font-bold">جاري الرفع بالجودة الأصلية...</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-1 text-stone-600">
                       <UploadCloud className="w-6 h-6 text-stone-400" />
                       <p className="text-sm font-bold text-zinc-900 mt-1">
-                        اضغط لاختيار الصور أو اسحبها هنا
+                        اضغط لاختيار الصور أو الفيديوهات أو اسحبها هنا
                       </p>
                       <p className="text-[11px] text-stone-500">
-                        يمكنك تحديد أكثر من صورة دفعة واحدة
+                        صور (JPG, PNG, WebP) وفيديوهات خفيفة (MP4, MOV حتى {MAX_VIDEO_UPLOAD_MB} MB)
                       </p>
                     </div>
                   )}
@@ -631,45 +682,71 @@ export function ProductEditorModal({
 
                 {images.length > 0 && (
                   <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 pt-1">
-                    {images.map((img, idx) => (
-                      <div
-                        key={img.id}
-                        className={`relative group rounded-xl overflow-hidden border bg-stone-100 aspect-square ${
-                          idx === 0
-                            ? 'border-[#EA580C] ring-2 ring-orange-100'
-                            : 'border-stone-200'
-                        }`}
-                      >
-                        <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
-                        {idx === 0 && (
-                          <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#18181B]/85 text-white text-[10px] font-bold">
-                            الغلاف
-                          </span>
-                        )}
-                        <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
-                          {idx !== 0 ? (
+                    {images.map((img, idx) => {
+                      const isVid = isVideoMedia(img);
+                      const sizeLabel = formatBytesShort(img.sizeBytes);
+                      return (
+                        <div
+                          key={img.id}
+                          className={`relative group rounded-xl overflow-hidden border bg-stone-100 aspect-square ${
+                            idx === 0
+                              ? 'border-[#EA580C] ring-2 ring-orange-100'
+                              : 'border-stone-200'
+                          }`}
+                        >
+                          {isVid ? (
+                            <div className="w-full h-full bg-zinc-900 text-white flex flex-col items-center justify-center gap-1 p-2 text-center">
+                              <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center">
+                                <Play className="w-4 h-4 fill-white" />
+                              </span>
+                              <span className="text-[10px] font-bold truncate max-w-full opacity-90">
+                                {img.name}
+                              </span>
+                              {sizeLabel && (
+                                <span dir="ltr" className="text-[9.5px] text-stone-300 font-mono">
+                                  {sizeLabel}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <img src={img.url} alt={img.name} className="w-full h-full object-cover" />
+                          )}
+                          {idx === 0 && !isVid && (
+                            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#18181B]/85 text-white text-[10px] font-bold">
+                              الغلاف
+                            </span>
+                          )}
+                          {isVid && (
+                            <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#EA580C] text-white text-[9.5px] font-bold">
+                              <Film className="w-2.5 h-2.5" />
+                              <span>فيديو</span>
+                            </span>
+                          )}
+                          <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1">
+                            {idx !== 0 && !isVid ? (
+                              <button
+                                type="button"
+                                onClick={() => setAsCover(idx)}
+                                title="تعيين كغلاف"
+                                className="p-1.5 rounded-lg bg-white/95 hover:bg-white text-amber-600 shadow-2xs"
+                              >
+                                <Star className="w-3.5 h-3.5" />
+                              </button>
+                            ) : (
+                              <span />
+                            )}
                             <button
                               type="button"
-                              onClick={() => setAsCover(idx)}
-                              title="تعيين كغلاف"
-                              className="p-1.5 rounded-lg bg-white/95 hover:bg-white text-amber-600 shadow-2xs"
+                              onClick={() => removeImage(img.id)}
+                              title={isVid ? 'حذف الفيديو' : 'حذف الصورة'}
+                              className="p-1.5 rounded-lg bg-white/95 hover:bg-rose-600 text-rose-600 hover:text-white shadow-2xs transition-colors"
                             >
-                              <Star className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
-                          ) : (
-                            <span />
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => removeImage(img.id)}
-                            title="حذف الصورة"
-                            className="p-1.5 rounded-lg bg-white/95 hover:bg-rose-600 text-rose-600 hover:text-white shadow-2xs transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

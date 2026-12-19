@@ -8,10 +8,12 @@ import {
   Clock,
   Edit3,
   Eye,
+  Film,
   Image as ImageIcon,
   Loader2,
   MoreHorizontal,
   Package,
+  Play,
   RefreshCw,
   Send,
   Share2,
@@ -20,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Product, PublishTarget } from '../types';
+import { formatBytesShort, isVideoMedia } from '../utils/imageUtils';
 import { formatArabicSchedule, isScheduledInPast } from '../utils/scheduleUtils';
 import { getStoreSummaryDisplay } from '../utils/storeUtils';
 import type { EditorTab } from './ProductEditorModal';
@@ -76,7 +79,8 @@ export function ProductCard({
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
     Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt));
-  const hasCloudImages = product.images.some((img) => Boolean(img.path));
+  const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
+  const videoCount = product.images.filter((img) => isVideoMedia(img)).length;
   const canArchiveImages =
     cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
   const storeSummary =
@@ -206,15 +210,34 @@ export function ProductCard({
                 transform: `translateX(calc(-${safeIndex * 100}% + ${dragOffset}px))`,
               }}
             >
-              {images.map((img, idx) => (
-                <img
-                  key={img.id}
-                  src={img.url}
-                  alt={`${product.name} - ${idx + 1}`}
-                  draggable={false}
-                  className="w-full h-full shrink-0 object-cover select-none pointer-events-none"
-                />
-              ))}
+              {images.map((img, idx) =>
+                isVideoMedia(img) ? (
+                  <div
+                    key={img.id}
+                    className="w-full h-full shrink-0 bg-zinc-900 text-white flex flex-col items-center justify-center gap-2 select-none"
+                  >
+                    <span className="w-11 h-11 rounded-full bg-white/15 backdrop-blur-md flex items-center justify-center border border-white/20">
+                      <Play className="w-5 h-5 fill-white" />
+                    </span>
+                    <div className="text-center px-4">
+                      <span className="block text-xs font-bold">فيديو المنتج — اضغط للمشاهدة</span>
+                      {img.sizeBytes ? (
+                        <span dir="ltr" className="text-[11px] text-stone-300 font-mono">
+                          {formatBytesShort(img.sizeBytes)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : (
+                  <img
+                    key={img.id}
+                    src={img.url}
+                    alt={`${product.name} - ${idx + 1}`}
+                    draggable={false}
+                    className="w-full h-full shrink-0 object-cover select-none pointer-events-none"
+                  />
+                ),
+              )}
             </div>
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center text-stone-400 gap-1.5">
@@ -223,8 +246,8 @@ export function ProductCard({
             </div>
           )}
 
-          {/* Top-left: quiet image counter */}
-          <div className="absolute top-2.5 left-2.5 pointer-events-none z-10">
+          {/* Top-left: quiet media counter */}
+          <div className="absolute top-2.5 left-2.5 pointer-events-none z-10 flex items-center gap-1">
             <span
               dir="ltr"
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-zinc-950/60 backdrop-blur-md text-white tabular-nums"
@@ -232,6 +255,12 @@ export function ProductCard({
               <ImageIcon className="w-3 h-3 opacity-85" />
               <span>{hasMultiple ? `${safeIndex + 1}/${images.length}` : images.length}</span>
             </span>
+            {videoCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#EA580C]/90 backdrop-blur-md text-white">
+                <Film className="w-3 h-3" />
+                <span>{videoCount > 1 ? `${videoCount} فيديو` : 'فيديو'}</span>
+              </span>
+            )}
           </div>
 
           {/* Top-right: single calm badge */}
