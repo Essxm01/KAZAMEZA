@@ -570,7 +570,7 @@ export function ProductCard({
                 <span className="inline-flex items-center gap-1.5 min-w-0">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-stone-500 shrink-0" />
                   <span className="truncate">
-                    {isReschedulePending ? 'بانتظار تأكيد تعديل الموعد...' : 'تم إرسال الطلب...'}
+                    {isReschedulePending ? 'جاري تحديث الموعد على Meta...' : 'جاري الجدولة على Meta...'}
                   </span>
                 </span>
                 <button

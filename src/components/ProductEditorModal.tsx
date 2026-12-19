@@ -318,12 +318,15 @@ export function ProductEditorModal({
       const storePublished = initialProduct?.storePublished ?? false;
       const normalizedSchedule = normalizeScheduledAt(scheduledAt);
       const prevNormalizedSchedule = normalizeScheduledAt(initialProduct?.scheduledAt ?? null);
-      const wasScheduled = Boolean(
-        socialPublished || initialProduct?.metaStatus === 'scheduled',
+      const wasScheduledOrQueued = Boolean(
+        socialPublished ||
+          initialProduct?.metaStatus === 'scheduled' ||
+          initialProduct?.metaStatus === 'ready' ||
+          initialProduct?.metaStatus === 'awaiting_approval',
       );
       const scheduleChangedForScheduledPost = Boolean(
         initialProduct &&
-          wasScheduled &&
+          wasScheduledOrQueued &&
           normalizedSchedule &&
           normalizedSchedule !== prevNormalizedSchedule &&
           !isScheduledInPast(normalizedSchedule),
@@ -729,6 +732,15 @@ export function ProductEditorModal({
                       : 'border-stone-200 bg-stone-50/70 focus:bg-white focus:border-zinc-900 focus:ring-zinc-900/10'
                   }`}
                 />
+
+                {initialProduct &&
+                  (initialProduct.socialPublished ||
+                    initialProduct.metaStatus === 'scheduled' ||
+                    initialProduct.metaStatus === 'ready') && (
+                    <p className="text-[11px] font-semibold text-emerald-800 bg-emerald-50/70 border border-emerald-200/70 rounded-xl px-3 py-2">
+                      يمكنك تعديل التاريخ أو الوقت في أي وقت وحفظ التعديل — سيصلني إشعار فوري لتحديث موعد المنشور تلقائياً على Meta Business Suite.
+                    </p>
+                  )}
 
                 <div className="space-y-2.5">
                   <p className="text-[11px] font-medium text-stone-500">

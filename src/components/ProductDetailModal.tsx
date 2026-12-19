@@ -523,10 +523,19 @@ export function ProductDetailModal({
                         scheduleInPast ? 'text-amber-600' : 'text-stone-400'
                       }`}
                     />
-                    <div className="text-xs sm:text-sm">
-                      <span className="text-stone-500 font-semibold ml-1.5">موعد الجدولة:</span>
+                    <div className="text-xs sm:text-sm flex flex-wrap items-center gap-1.5">
+                      <span className="text-stone-500 font-semibold">موعد الجدولة:</span>
                       {formattedSchedule ? (
-                        <span className="font-extrabold text-zinc-900">{formattedSchedule}</span>
+                        <>
+                          <span className="font-extrabold text-zinc-900">{formattedSchedule}</span>
+                          <button
+                            type="button"
+                            onClick={() => onEdit(product, 'social')}
+                            className="px-2 py-0.5 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-[11px] font-bold text-zinc-700 transition-colors"
+                          >
+                            تغيير الموعد
+                          </button>
+                        </>
                       ) : (
                         <button
                           type="button"
