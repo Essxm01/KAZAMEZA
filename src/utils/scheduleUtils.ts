@@ -150,7 +150,8 @@ export interface ScheduleDayGroup {
 }
 
 export const META_ACTIVE_SLOTS = [
-  { hour: 14, minute: 0, timeKey: '14:00', label: '٢:٠٠ م', tag: 'بديل نهاري' },
+  { hour: 14, minute: 0, timeKey: '14:00', label: '٢:٠٠ م', tag: 'نهاري' },
+  { hour: 19, minute: 0, timeKey: '19:00', label: '٧:٠٠ م', tag: 'بداية المساء' },
   { hour: 22, minute: 0, timeKey: '22:00', label: '١٠:٠٠ م', tag: 'ذروة Meta' },
   { hour: 23, minute: 0, timeKey: '23:00', label: '١١:٠٠ م', tag: 'أعلى ذروة' },
 ] as const;
