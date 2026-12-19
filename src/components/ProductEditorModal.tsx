@@ -1017,7 +1017,7 @@ export function ProductEditorModal({
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[11px] font-medium text-stone-500">
-                      مواعيد الذروة الفعلية لجمهور Kazameza2020 من Meta (١٠–١١ م ذروة • ٢:٠٠ م بديل نهاري):
+                      مواعيد الذروة الفعلية لجمهور Kazameza2020 من Meta (٢:٠٠ م نهاري • ٧:٠٠ م بداية المساء • ١٠–١١ م ذروة):
                     </p>
                     <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-stone-100 border border-stone-200/70">
                       <button

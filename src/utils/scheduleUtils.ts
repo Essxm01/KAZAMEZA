@@ -258,7 +258,11 @@ export function getEgyptSchedulePresets(now: Date = new Date()): SchedulePreset[
   const next11Offset = peak11Offset === 0 ? 1 : 2;
   const next11Date = addCalendarDays(cairo.year, cairo.month, cairo.day, next11Offset);
 
-  // 5. Daytime alternative 2:00 PM (today if <= 13:30, else tomorrow)
+  // 5. Evening start 7:00 PM (today if <= 18:30, else tomorrow)
+  const evening7Offset = nowMinutes > 18 * 60 + 30 ? 1 : 0;
+  const evening7Date = addCalendarDays(cairo.year, cairo.month, cairo.day, evening7Offset);
+
+  // 6. Daytime alternative 2:00 PM (today if <= 13:30, else tomorrow)
   const noonOffset = nowMinutes > 13 * 60 + 30 ? 1 : 0;
   const noonDate = addCalendarDays(cairo.year, cairo.month, cairo.day, noonOffset);
 
@@ -286,6 +290,12 @@ export function getEgyptSchedulePresets(now: Date = new Date()): SchedulePreset[
       label: next11Offset === 1 ? 'غداً ١١:٠٠ م' : 'بعد غدٍ ١١:٠٠ م',
       sublabel: 'أعلى ذروة',
       value: toDateTimeLocalString(next11Date.year, next11Date.month, next11Date.day, 23, 0),
+    },
+    {
+      id: 'meta-evening-7pm',
+      label: 'بداية المساء (٧:٠٠ م)',
+      sublabel: evening7Offset === 0 ? 'اليوم' : 'غداً',
+      value: toDateTimeLocalString(evening7Date.year, evening7Date.month, evening7Date.day, 19, 0),
     },
     {
       id: 'meta-noon-2pm',

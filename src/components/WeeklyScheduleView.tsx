@@ -350,9 +350,10 @@ export function WeeklyScheduleView({
                 <Sparkles className="w-3 h-3 text-[#EA580C] shrink-0" />
                 <span>
                   أوقات ذروة موثوقة من Meta Business Suite لجمهور Kazameza2020 (ربات البيوت والعرايس):{' '}
+                  <strong className="text-zinc-700">٢:٠٠ م</strong> بديل نهاري •{' '}
+                  <strong className="text-zinc-700">٧:٠٠ م</strong> بداية المساء •{' '}
                   <strong className="text-zinc-700">١٠:٠٠ م</strong> ذروة •{' '}
-                  <strong className="text-zinc-700">١١:٠٠ م</strong> أعلى ذروة •{' '}
-                  <strong className="text-zinc-700">٢:٠٠ م</strong> بديل نهاري
+                  <strong className="text-zinc-700">١١:٠٠ م</strong> أعلى ذروة
                 </span>
               </p>
             </div>
