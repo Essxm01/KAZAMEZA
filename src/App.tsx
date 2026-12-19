@@ -445,7 +445,11 @@ export function App() {
       });
     }
 
-    return list;
+    return [...list].sort((a, b) => {
+      const diff = b.updatedAt.localeCompare(a.updatedAt);
+      if (diff !== 0) return diff;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
   }, [products, searchQuery, statusFilter, storeReadinessFilter, targetFilter, sortMode, nowTick]);
 
   const handleSaveProduct = async (draft: ProductDraft, existingId?: string) => {

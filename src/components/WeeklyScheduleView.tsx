@@ -82,9 +82,22 @@ export function WeeklyScheduleView({
     }
 
     for (const key of Object.keys(map)) {
-      map[key].sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
+      map[key].sort((a, b) => {
+        const diff = (b.scheduledAt ?? '').localeCompare(a.scheduledAt ?? '');
+        if (diff !== 0) return diff;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
     }
-    otherDates.sort((a, b) => (b.scheduledAt ?? '').localeCompare(a.scheduledAt ?? ''));
+    noDate.sort((a, b) => {
+      const diff = b.updatedAt.localeCompare(a.updatedAt);
+      if (diff !== 0) return diff;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+    otherDates.sort((a, b) => {
+      const diff = (b.scheduledAt ?? '').localeCompare(a.scheduledAt ?? '');
+      if (diff !== 0) return diff;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
 
     return {
       byDateKey: map,
