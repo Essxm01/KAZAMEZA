@@ -435,7 +435,9 @@ export function App() {
     if (sortMode === 'schedule') {
       return [...list].sort((a, b) => {
         if (a.scheduledAt && b.scheduledAt) {
-          return a.scheduledAt.localeCompare(b.scheduledAt);
+          const diff = b.scheduledAt.localeCompare(a.scheduledAt);
+          if (diff !== 0) return diff;
+          return b.updatedAt.localeCompare(a.updatedAt);
         }
         if (a.scheduledAt) return -1;
         if (b.scheduledAt) return 1;
@@ -1099,8 +1101,8 @@ export function App() {
                 onClick={() => setSortMode((prev) => (prev === 'updated' ? 'schedule' : 'updated'))}
                 title={
                   sortMode === 'updated'
-                    ? 'الترتيب الحالي: الأحدث — اضغط للترتيب حسب موعد الجدولة'
-                    : 'الترتيب الحالي: حسب موعد الجدولة — اضغط للعودة للأحدث'
+                    ? 'الترتيب الحالي: الأحدث — اضغط للترتيب حسب الموعد (الأحدث فوق والأقدم تحت)'
+                    : 'الترتيب الحالي: حسب الموعد (الأحدث فوق والأقدم تحت) — اضغط للعودة للأحدث'
                 }
                 className={`inline-flex items-center gap-1 py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-colors ${
                   sortMode === 'schedule'
