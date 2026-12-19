@@ -14,6 +14,86 @@ const SYNC_MARKER_FILENAME = '.kazameza-social.json';
 const FREE_STORAGE_LIMIT_MB = 1024;
 const MAX_VIDEO_MB = 25;
 const WARN_VIDEO_MB = 8;
+const META_ACTIVE_SLOTS = [
+  { hour: 14, minute: 0 },
+  { hour: 19, minute: 0 },
+  { hour: 22, minute: 0 },
+  { hour: 23, minute: 0 },
+];
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function getCairoNowParts(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const pick = (type) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return {
+    year: pick('year'),
+    month: pick('month'),
+    day: pick('day'),
+    hour: pick('hour') % 24,
+    minute: pick('minute'),
+  };
+}
+
+function addCalendarDays(year, month, day, offset) {
+  const dt = new Date(Date.UTC(year, month - 1, day + offset));
+  return {
+    year: dt.getUTCFullYear(),
+    month: dt.getUTCMonth() + 1,
+    day: dt.getUTCDate(),
+  };
+}
+
+function normalizeScheduledAt(raw) {
+  if (typeof raw !== 'string') return null;
+  const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/);
+  return m ? m[1] : null;
+}
+
+async function fetchOccupiedSlots(supabase) {
+  const occupied = new Set();
+  const { data, error } = await supabase.from('products').select('published');
+  if (error) {
+    console.warn('[WARN] Could not fetch existing scheduled slots:', error.message);
+    return occupied;
+  }
+  for (const row of data ?? []) {
+    const norm = normalizeScheduledAt(row?.published?.scheduledAt);
+    if (norm) occupied.add(norm);
+  }
+  return occupied;
+}
+
+function findNextAvailableSlot(occupied, now = new Date()) {
+  const cairo = getCairoNowParts(now);
+  const nowMinutes = cairo.hour * 60 + cairo.minute;
+  let fallback = null;
+  for (let offset = 0; offset < 30; offset += 1) {
+    const d = addCalendarDays(cairo.year, cairo.month, cairo.day, offset);
+    for (const slot of META_ACTIVE_SLOTS) {
+      const slotMinutes = slot.hour * 60 + slot.minute;
+      if (offset === 0 && slotMinutes <= nowMinutes + 25) continue;
+      const value = `${d.year}-${pad2(d.month)}-${pad2(d.day)}T${pad2(slot.hour)}:${pad2(slot.minute)}`;
+      if (!fallback) fallback = value;
+      if (!occupied.has(value)) {
+        occupied.add(value);
+        return value;
+      }
+    }
+  }
+  if (fallback) occupied.add(fallback);
+  return fallback;
+}
 
 const IMAGE_MIME_BY_EXT = {
   '.jpg': 'image/jpeg',
@@ -249,7 +329,7 @@ async function uploadMediaList(supabase, mediaFiles) {
   }
 }
 
-async function syncFolder(supabase, folder, historyTitles, options) {
+async function syncFolder(supabase, folder, historyTitles, options, occupiedSlots) {
   const postPath = path.join(folder.fullPath, 'post.txt');
   const markerPath = path.join(folder.fullPath, SYNC_MARKER_FILENAME);
 
@@ -368,8 +448,9 @@ async function syncFolder(supabase, folder, historyTitles, options) {
   const vidFilesCount = mediaFiles.filter((m) => m.type === 'video').length;
 
   if (options.dryRun) {
+    const previewSlot = findNextAvailableSlot(new Set(occupiedSlots));
     console.log(
-      `[DRY-RUN UPLOAD] ${folder.name} -> "${title}" (${imgFilesCount} image(s), ${vidFilesCount} video(s), ${postText.length} chars)`,
+      `[DRY-RUN UPLOAD] ${folder.name} -> "${title}" (${imgFilesCount} image(s), ${vidFilesCount} video(s), ${postText.length} chars, auto-slot=${previewSlot})`,
     );
     return { status: 'dry_run' };
   }
@@ -379,6 +460,8 @@ async function syncFolder(supabase, folder, historyTitles, options) {
   try {
     const now = new Date().toISOString();
     const productId = crypto.randomUUID();
+    const nextSlot = findNextAvailableSlot(occupiedSlots);
+    const metaRequestId = crypto.randomUUID();
     const { data, error: insertError } = await supabase
       .from('products')
       .insert({
@@ -395,8 +478,10 @@ async function syncFolder(supabase, folder, historyTitles, options) {
           target: 'social_store',
           social: false,
           store: false,
-          scheduledAt: null,
-          metaStatus: 'draft',
+          scheduledAt: nextSlot,
+          metaStatus: 'ready',
+          metaRequestId,
+          metaRequestedAt: now,
           imagesArchived: false,
         },
         created_at: now,
@@ -428,7 +513,7 @@ async function syncFolder(supabase, folder, historyTitles, options) {
     );
 
     console.log(
-      `[UPLOADED] ${folder.name} -> "${title}" | id=${data.id} | images=${imgFilesCount} | videos=${vidFilesCount} | chars=${postText.length}`,
+      `[UPLOADED] ${folder.name} -> "${title}" | id=${data.id} | images=${imgFilesCount} | videos=${vidFilesCount} | chars=${postText.length} | metaStatus=ready | slot=${nextSlot}`,
     );
     return { status: 'uploaded', productId: data.id, name: title };
   } catch (err) {
@@ -514,6 +599,7 @@ async function main() {
   const supabase = createClient(url, anonKey);
   const historyTitles = await parsePostsHistoryTitles(options.sourceDir);
   const folders = await listProductFolders(productsDir, options.folder);
+  const occupiedSlots = await fetchOccupiedSlots(supabase);
 
   if (folders.length === 0) {
     console.log('No product folders found in', productsDir);
@@ -526,7 +612,7 @@ async function main() {
   let skipped = 0;
 
   for (const folder of folders) {
-    const res = await syncFolder(supabase, folder, historyTitles, options);
+    const res = await syncFolder(supabase, folder, historyTitles, options, occupiedSlots);
     if (res.status === 'uploaded') uploaded += 1;
     else if (res.status === 'updated') updated += 1;
     else if (res.status === 'already_synced') alreadySynced += 1;

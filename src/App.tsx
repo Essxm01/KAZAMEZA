@@ -58,7 +58,7 @@ import type {
   StorageUsageStats,
 } from './types';
 import { isVideoMedia } from './utils/imageUtils';
-import { getSocialLifecycleState, isScheduledInPast, normalizeScheduledAt, validateProductForMeta } from './utils/scheduleUtils';
+import { formatArabicSchedule, getSocialLifecycleState, isScheduledInPast, normalizeScheduledAt, validateProductForMeta } from './utils/scheduleUtils';
 import { getStoreReadinessInfo } from './utils/storeUtils';
 
 const PlatformLinksModal = lazy(() =>
@@ -454,6 +454,13 @@ export function App() {
     } else {
       const created = await createProduct(draft, cloudSettings);
       setProducts((prev) => [created, ...prev]);
+      if (created.metaStatus === 'ready') {
+        const slotText = created.scheduledAt ? ` (${formatArabicSchedule(created.scheduledAt)})` : '';
+        setNoticeBanner({
+          type: 'info',
+          text: `تم حفظ «${created.name}» وإرساله تلقائياً للجدولة على Meta${slotText}.`,
+        });
+      }
     }
     void refreshStorageUsage();
   };

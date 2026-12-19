@@ -210,6 +210,33 @@ export function getEgyptScheduleDays(
   return groups;
 }
 
+/**
+ * Finds the earliest unoccupied Meta-active slot within the next 30 Cairo days.
+ * Falls back to the first non-past slot if every slot in the horizon is taken.
+ */
+export function findNextAvailableMetaSlot(
+  existingProducts: { scheduledAt?: string | null }[],
+  now: Date = new Date(),
+): string | null {
+  const occupied = new Set<string>();
+  for (const p of existingProducts) {
+    const norm = normalizeScheduledAt(p.scheduledAt);
+    if (norm) occupied.add(norm);
+  }
+  const days = getEgyptScheduleDays(30, now);
+  let fallback: string | null = null;
+  for (const day of days) {
+    for (const slot of day.slots) {
+      if (slot.isPast) continue;
+      if (!fallback) fallback = slot.value;
+      if (!occupied.has(slot.value)) {
+        return slot.value;
+      }
+    }
+  }
+  return fallback;
+}
+
 export function getEgyptSchedulePresets(now: Date = new Date()): SchedulePreset[] {
   const cairo = getCairoNowParts(now);
   const nowMinutes = cairo.hour * 60 + cairo.minute;

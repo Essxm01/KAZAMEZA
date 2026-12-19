@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeIsPublished, EMPTY_CONTENT, PUBLISH_TARGETS } from '../constants/platforms';
-import { deleteStorageImages, uploadProductImageFile } from '../services/storage';
+import { deleteStorageImages, generateMetaRequestId, uploadProductImageFile } from '../services/storage';
 import type {
   CloudSettings,
   Product,
@@ -38,6 +38,7 @@ import {
   WARN_VIDEO_UPLOAD_MB,
 } from '../utils/imageUtils';
 import {
+  findNextAvailableMetaSlot,
   formatArabicSchedule,
   getEgyptScheduleDays,
   INSTAGRAM_MAX_ASPECT_RATIO,
@@ -495,22 +496,35 @@ export function ProductEditorModal({
           initialProduct?.metaStatus === 'ready' ||
           initialProduct?.metaStatus === 'awaiting_approval',
       );
+      const finalContent = customInstagramText
+        ? content
+        : { facebook: unifiedCaptionValue, instagram: unifiedCaptionValue };
+      const hasSocialCopy =
+        finalContent.facebook.trim().length > 0 || finalContent.instagram.trim().length > 0;
+      const shouldAutoQueueNewProduct = Boolean(
+        !initialProduct && images.length > 0 && hasSocialCopy,
+      );
+
+      const effectiveSchedule =
+        shouldAutoQueueNewProduct && (!normalizedSchedule || isScheduledInPast(normalizedSchedule))
+          ? findNextAvailableMetaSlot(existingProducts)
+          : normalizedSchedule;
+
       const scheduleChangedForScheduledPost = Boolean(
         initialProduct &&
           wasScheduledOrQueued &&
-          normalizedSchedule &&
-          normalizedSchedule !== prevNormalizedSchedule &&
-          !isScheduledInPast(normalizedSchedule),
+          effectiveSchedule &&
+          effectiveSchedule !== prevNormalizedSchedule &&
+          !isScheduledInPast(effectiveSchedule),
       );
-      const nextMetaStatus = scheduleChangedForScheduledPost
+      const shouldQueueMeta = scheduleChangedForScheduledPost || shouldAutoQueueNewProduct;
+      const nextMetaStatus = shouldQueueMeta
         ? 'ready'
         : (initialProduct?.metaStatus ?? (socialPublished ? 'scheduled' : 'draft'));
-      const nextRequestId = scheduleChangedForScheduledPost
-        ? (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-            ? crypto.randomUUID()
-            : `req-${Date.now()}`)
+      const nextRequestId = shouldQueueMeta
+        ? generateMetaRequestId()
         : initialProduct?.metaRequestId;
-      const nextRequestedAt = scheduleChangedForScheduledPost
+      const nextRequestedAt = shouldQueueMeta
         ? new Date().toISOString()
         : initialProduct?.metaRequestedAt;
       const nextPreviousScheduledAt = scheduleChangedForScheduledPost
@@ -519,10 +533,6 @@ export function ProductEditorModal({
       const initialImageIds = new Set((initialProduct?.images ?? []).map((img) => img.id));
       const addedNewImages = images.some((img) => !initialImageIds.has(img.id));
       const nextImagesArchived = addedNewImages ? false : Boolean(initialProduct?.imagesArchived);
-
-      const finalContent = customInstagramText
-        ? content
-        : { facebook: unifiedCaptionValue, instagram: unifiedCaptionValue };
 
       const cleanedStoreData =
         publishTarget === 'social_store'
@@ -545,7 +555,7 @@ export function ProductEditorModal({
           socialPublished,
           storePublished,
           isPublished: computeIsPublished(publishTarget, socialPublished, storePublished),
-          scheduledAt: normalizedSchedule,
+          scheduledAt: effectiveSchedule,
           ...(nextPreviousScheduledAt ? { previousScheduledAt: nextPreviousScheduledAt } : {}),
           ...(initialProduct?.fbPostId ? { fbPostId: initialProduct.fbPostId } : {}),
           metaStatus: nextMetaStatus,
@@ -1355,7 +1365,16 @@ export function ProductEditorModal({
             ) : (
               <>
                 <Save className="w-4 h-4" />
-                <span>{initialProduct ? 'حفظ التعديلات' : 'حفظ المنتج'}</span>
+                <span>
+                  {initialProduct
+                    ? 'حفظ التعديلات'
+                    : images.length > 0 &&
+                        (customInstagramText
+                          ? content.facebook.trim().length > 0 || content.instagram.trim().length > 0
+                          : unifiedCaptionValue.trim().length > 0)
+                      ? 'حفظ وجدولة على Meta'
+                      : 'حفظ كمسودة'}
+                </span>
               </>
             )}
           </button>
