@@ -139,6 +139,9 @@ export interface ScheduleDayGroup {
   shortLabel: string;
   weekday: string;
   dayNumberAr: string;
+  monthName: string;
+  isToday: boolean;
+  isTomorrow: boolean;
   slots: ScheduleTimeSlot[];
 }
 
@@ -149,7 +152,7 @@ const META_ACTIVE_SLOTS = [
 ] as const;
 
 export function getEgyptScheduleDays(
-  daysCount = 5,
+  daysCount = 7,
   now: Date = new Date(),
 ): ScheduleDayGroup[] {
   const cairo = getCairoNowParts(now);
@@ -161,19 +164,21 @@ export function getEgyptScheduleDays(
     const utcDate = new Date(Date.UTC(d.year, d.month - 1, d.day));
     const weekday = ARABIC_WEEKDAYS[utcDate.getUTCDay()] ?? '';
     const dayNumberAr = d.day.toLocaleString('ar-EG');
+    const monthName = ARABIC_MONTHS[d.month - 1] ?? '';
     const dateKey = `${d.year}-${pad2(d.month)}-${pad2(d.day)}`;
+    const isToday = offset === 0;
+    const isTomorrow = offset === 1;
 
-    const shortLabel =
-      offset === 0
-        ? `اليوم (${weekday})`
-        : offset === 1
-          ? `غداً (${weekday})`
-          : `${weekday} ${dayNumberAr}`;
+    const shortLabel = isToday
+      ? `اليوم • ${weekday}`
+      : isTomorrow
+        ? `غداً • ${weekday}`
+        : `${weekday} ${dayNumberAr}`;
 
     const slots: ScheduleTimeSlot[] = META_ACTIVE_SLOTS.map((slot) => {
       const slotMinutes = slot.hour * 60 + slot.minute;
       // Meta requires scheduling at least 20 minutes in the future
-      const isPast = offset === 0 && slotMinutes <= nowMinutes + 25;
+      const isPast = isToday && slotMinutes <= nowMinutes + 25;
       return {
         timeKey: slot.timeKey,
         label: slot.label,
@@ -183,7 +188,16 @@ export function getEgyptScheduleDays(
       };
     });
 
-    groups.push({ dateKey, shortLabel, weekday, dayNumberAr, slots });
+    groups.push({
+      dateKey,
+      shortLabel,
+      weekday,
+      dayNumberAr,
+      monthName,
+      isToday,
+      isTomorrow,
+      slots,
+    });
   }
 
   return groups;
@@ -268,6 +282,20 @@ export function formatArabicSchedule(scheduledAt: string | null): string {
   const minAr = pad2(mm).replace(/\d/g, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)] ?? digit);
 
   return `${weekday} ${dayAr} ${monthName} • ${hourAr}:${minAr} ${period}`;
+}
+
+export function formatArabicTimeOnly(scheduledAt: string | null): string {
+  const normalized = normalizeScheduledAt(scheduledAt);
+  if (!normalized) return '';
+  const [, timePart] = normalized.split('T');
+  const [hh, mm] = timePart.split(':').map(Number);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return '';
+  const isPm = hh >= 12;
+  const hour12 = hh % 12 === 0 ? 12 : hh % 12;
+  const period = isPm ? 'م' : 'ص';
+  const hourAr = hour12.toLocaleString('ar-EG');
+  const minAr = pad2(mm).replace(/\d/g, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)] ?? digit);
+  return `${hourAr}:${minAr} ${period}`;
 }
 
 export function validateProductForMeta(product: {

@@ -67,6 +67,7 @@ interface ProductDetailModalProps {
   onRequestMetaPublish: (product: Product) => Promise<void>;
   onCancelMetaPublish: (product: Product) => Promise<void>;
   onArchiveImages: (product: Product) => Promise<void>;
+  onDeleteCloudVideos: (product: Product) => Promise<void>;
 }
 
 export function ProductDetailModal({
@@ -82,6 +83,7 @@ export function ProductDetailModal({
   onRequestMetaPublish,
   onCancelMetaPublish,
   onArchiveImages,
+  onDeleteCloudVideos,
 }: ProductDetailModalProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -93,26 +95,29 @@ export function ProductDetailModal({
   const [copiedImageId, setCopiedImageId] = useState<string | null>(null);
   const [zipLoading, setZipLoading] = useState(false);
   const [shareLoading, setShareLoading] = useState(false);
-  const [busyAction, setBusyAction] = useState<'state' | 'meta' | 'archive' | null>(null);
+  const [busyAction, setBusyAction] = useState<'state' | 'meta' | 'archive' | 'video' | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
-  const effectiveMetaStatus = product.metaStatus === 'ready'
-    ? 'ready'
-    : product.socialPublished
-      ? 'scheduled'
-      : product.metaStatus;
-  const socialState =
-    effectiveMetaStatus === 'ready'
-      ? 'meta_pending'
-      : getSocialLifecycleState(product, now);
+  const isReschedulePending = Boolean(
+    product.socialPublished &&
+      (product.metaStatus === 'ready' || product.metaStatus === 'awaiting_approval'),
+  );
+  const effectiveMetaStatus =
+    product.socialPublished && !isReschedulePending ? 'scheduled' : product.metaStatus;
+  const socialState = isReschedulePending
+    ? 'meta_pending'
+    : getSocialLifecycleState(product, now);
   const fbPostUrl = getFacebookPostUrl(product.fbPostId);
   const formattedSchedule = formatArabicSchedule(product.scheduledAt);
   const scheduleInPast =
     effectiveMetaStatus === 'draft' &&
     Boolean(product.scheduledAt && isScheduledInPast(product.scheduledAt, now));
   const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
-  const canArchiveImages =
-    cloudMode && product.isPublished && !product.imagesArchived && hasCloudImages;
+  const hasCloudVideos = product.images.some((img) => Boolean(img.path) && isVideoMedia(img));
+  const canConvertToWebp =
+    cloudMode && socialState === 'published_live' && !product.imagesArchived && hasCloudImages;
+  const canDeleteCloudVideos =
+    cloudMode && socialState === 'published_live' && hasCloudVideos;
   const isStoreProduct = product.publishTarget === 'social_store';
   const storeSummary = isStoreProduct ? getStoreSummaryDisplay(product.storeData) : null;
   const safeDetailTab = detailTab === 'store' && !isStoreProduct ? 'social' : detailTab;
@@ -274,7 +279,21 @@ export function ProductDetailModal({
     try {
       await onArchiveImages(product);
     } catch (err) {
-      setFeedbackError(err instanceof Error ? err.message : 'تعذر تخفيف صور الأرشيف.');
+      setFeedbackError(err instanceof Error ? err.message : 'تعذر تحويل الصور إلى WebP.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const runDeleteCloudVideos = async () => {
+    if (busyAction) return;
+    setBusyAction('video');
+    setFeedbackError(null);
+    try {
+      await onDeleteCloudVideos(product);
+      setActiveImageIndex(0);
+    } catch (err) {
+      setFeedbackError(err instanceof Error ? err.message : 'تعذر حذف الفيديو من السحابة.');
     } finally {
       setBusyAction(null);
     }
@@ -362,7 +381,7 @@ export function ProductDetailModal({
                 {product.imagesArchived && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-stone-100 text-stone-500 text-[11px] font-bold">
                     <Archive className="w-3 h-3" />
-                    <span>صور مخففة للأرشيف</span>
+                    <span>صور WebP خفيفة وجاهزة للمتجر</span>
                   </span>
                 )}
               </div>
@@ -1060,11 +1079,12 @@ export function ProductDetailModal({
               </button>
             )}
 
-            {canArchiveImages && (
+            {canConvertToWebp && (
               <button
                 type="button"
                 disabled={busyAction !== null}
                 onClick={() => void runArchive()}
+                title="يحوّل صور المنتج إلى WebP خفيف وعالي الجودة لتوفير مساحة Supabase وتجهيزها للمتجر"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-bold transition-colors disabled:opacity-60"
               >
                 {busyAction === 'archive' ? (
@@ -1072,7 +1092,24 @@ export function ProductDetailModal({
                 ) : (
                   <Archive className="w-3.5 h-3.5 text-stone-500" />
                 )}
-                <span>تخفيف صور الأرشيف</span>
+                <span>تحويل الصور لـ WebP</span>
+              </button>
+            )}
+
+            {canDeleteCloudVideos && (
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() => void runDeleteCloudVideos()}
+                title="يحذف الفيديو من مساحة Supabase فقط بينما تبقى النسخة الأصلية محفوظة على جهازك"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-50 text-amber-900 text-xs font-bold transition-colors disabled:opacity-60"
+              >
+                {busyAction === 'video' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+                ) : (
+                  <Film className="w-3.5 h-3.5 text-amber-600" />
+                )}
+                <span>حذف الفيديو من السحابة</span>
               </button>
             )}
           </div>

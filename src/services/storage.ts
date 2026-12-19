@@ -20,7 +20,7 @@ import {
   isVideoMedia,
   MAX_VIDEO_UPLOAD_MB,
 } from '../utils/imageUtils';
-import { normalizeScheduledAt } from '../utils/scheduleUtils';
+import { getSocialLifecycleState, normalizeScheduledAt } from '../utils/scheduleUtils';
 import { normalizeStoreData } from '../utils/storeUtils';
 
 const PRODUCTS_STORAGE_KEY = 'pch_products_v1';
@@ -824,12 +824,13 @@ export interface ArchiveProductImagesResult {
   product: Product;
   savedBytes: number;
   archivedCount: number;
+  format: 'webp' | 'jpeg';
 }
 
 /**
- * Compresses cloud images of a FULLY published product into lightweight archive versions
- * (max 900px, JPEG 0.78), uploads all new versions first, updates the DB row with
- * `published.imagesArchived = true`, and ONLY THEN deletes the old heavy original files.
+ * Converts cloud images of a LIVE social-published product into crisp WebP versions
+ * (max 1400px, quality 0.85) ready for Kazzameza Store & lightweight Supabase archive.
+ * Guarded until `published_live` because Instagram Graph API requires JPEG prior to publish.
  */
 export async function archiveProductImages(
   product: Product,
@@ -837,16 +838,22 @@ export async function archiveProductImages(
 ): Promise<ArchiveProductImagesResult> {
   const client = getSupabaseClient(settings);
   if (!client) {
-    throw new Error('ميزة تخفيف صور الأرشيف متاحة فقط في وضع المزامنة السحابية (Supabase).');
+    throw new Error('ميزة تحويل الصور إلى WebP متاحة فقط في وضع المزامنة السحابية (Supabase).');
   }
 
-  if (!product.isPublished) {
-    throw new Error('لا يمكن تخفيف صور الأرشيف قبل اكتمال نشر المنتج بالكامل.');
+  const isReschedulePending = Boolean(
+    product.socialPublished &&
+      (product.metaStatus === 'ready' || product.metaStatus === 'awaiting_approval'),
+  );
+  if (isReschedulePending || getSocialLifecycleState(product) !== 'published_live') {
+    throw new Error(
+      'لا يمكن تحويل الصور إلى WebP قبل نشر المنشور فعلياً على السوشيال ميديا (لأن إنستجرام يتطلب صور JPEG وقت النشر).',
+    );
   }
 
   const hasCloudImages = product.images.some((img) => Boolean(img.path) && !isVideoMedia(img));
   if (!hasCloudImages) {
-    throw new Error('لا توجد صور سحابية لهذا المنتج لتخفيفها.');
+    throw new Error('لا توجد صور سحابية لهذا المنتج لتحويلها.');
   }
 
   const nextImages: ProductImage[] = [];
@@ -854,6 +861,7 @@ export async function archiveProductImages(
   const oldPathsToDelete: string[] = [];
   let savedBytes = 0;
   let archivedCount = 0;
+  let lastFormat: 'webp' | 'jpeg' = 'webp';
 
   try {
     for (const img of product.images) {
@@ -862,7 +870,8 @@ export async function archiveProductImages(
         continue;
       }
 
-      const compressed = await compressImageUrlForArchive(img.url, img.name, 900, 0.78);
+      const compressed = await compressImageUrlForArchive(img.url, img.name, 1400, 0.85);
+      lastFormat = compressed.format;
       if (!compressed.file) {
         nextImages.push(img);
         continue;
@@ -871,18 +880,20 @@ export async function archiveProductImages(
       const archiveId =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
-          : `arch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      const storagePath = `products/archive-${Date.now()}-${archiveId}.jpg`;
+          : `webp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const ext = compressed.format === 'webp' ? 'webp' : 'jpg';
+      const contentType = compressed.format === 'webp' ? 'image/webp' : 'image/jpeg';
+      const storagePath = `products/webp-${Date.now()}-${archiveId}.${ext}`;
 
       const { error: uploadError } = await client.storage
         .from(STORAGE_BUCKET)
         .upload(storagePath, compressed.file, {
           upsert: false,
-          contentType: 'image/jpeg',
+          contentType,
         });
 
       if (uploadError) {
-        throw new Error(`تعذر رفع النسخة المخففة للصورة (${img.name}): ${uploadError.message}`);
+        throw new Error(`تعذر رفع نسخة WebP للصورة (${img.name}): ${uploadError.message}`);
       }
 
       newlyUploadedPaths.push(storagePath);
@@ -896,6 +907,8 @@ export async function archiveProductImages(
         name: compressed.file.name,
         url: publicUrlData.publicUrl,
         path: storagePath,
+        type: 'image',
+        sizeBytes: compressed.archivedBytes,
       });
     }
 
@@ -926,10 +939,10 @@ export async function archiveProductImages(
       .single();
 
     if (error || !data) {
-      throw new Error(`تعذر تحديث روابط صور الأرشيف: ${error?.message || 'خطأ غير معروف'}`);
+      throw new Error(`تعذر تحديث روابط صور WebP: ${error?.message || 'خطأ غير معروف'}`);
     }
 
-    // Only delete old heavy original files AFTER the new archive URLs are safely saved in DB
+    // Only delete old heavy original files AFTER the new WebP URLs are safely saved in DB
     if (oldPathsToDelete.length > 0) {
       await deleteStorageImages(oldPathsToDelete, settings);
     }
@@ -938,14 +951,82 @@ export async function archiveProductImages(
       product: mapRowToProduct(data as SupabaseProductRow),
       savedBytes,
       archivedCount,
+      format: lastFormat,
     };
   } catch (err) {
-    // Roll back any newly uploaded archive images if an error occurred before DB commit
+    // Roll back any newly uploaded WebP images if an error occurred before DB commit
     if (newlyUploadedPaths.length > 0) {
       await deleteStorageImages(newlyUploadedPaths, settings);
     }
     throw err;
   }
+}
+
+export interface DeleteProductCloudVideosResult {
+  product: Product;
+  freedBytes: number;
+  removedCount: number;
+}
+
+/**
+ * Deletes cloud video files of a LIVE social-published product from Supabase Storage
+ * while keeping all product photos intact. Original local videos remain safe on disk.
+ */
+export async function deleteProductCloudVideos(
+  product: Product,
+  settings: CloudSettings,
+): Promise<DeleteProductCloudVideosResult> {
+  const client = getSupabaseClient(settings);
+  if (!client) {
+    throw new Error('ميزة حذف الفيديوهات من السحابة متاحة فقط في وضع المزامنة السحابية (Supabase).');
+  }
+
+  const isReschedulePending = Boolean(
+    product.socialPublished &&
+      (product.metaStatus === 'ready' || product.metaStatus === 'awaiting_approval'),
+  );
+  if (isReschedulePending || getSocialLifecycleState(product) !== 'published_live') {
+    throw new Error(
+      'لا يمكن حذف الفيديو من السحابة قبل نشر المنشور فعلياً على السوشيال ميديا حتى لا يتعطل النشر على Meta.',
+    );
+  }
+
+  const cloudVideos = product.images.filter((img) => isVideoMedia(img) && Boolean(img.path));
+  if (cloudVideos.length === 0) {
+    throw new Error('لا توجد فيديوهات سحابية لهذا المنتج لحذفها.');
+  }
+
+  const videoPaths = cloudVideos
+    .map((v) => v.path)
+    .filter((p): p is string => typeof p === 'string' && p.length > 0);
+  const freedBytes = cloudVideos.reduce((sum, v) => sum + (v.sizeBytes ?? 0), 0);
+  const nextImages = product.images.filter((img) => !(isVideoMedia(img) && Boolean(img.path)));
+  const now = new Date().toISOString();
+
+  const { data, error } = await client
+    .from('products')
+    .update({
+      images: nextImages,
+      updated_at: now,
+    })
+    .eq('id', product.id)
+    .select()
+    .single();
+
+  if (error || !data) {
+    throw new Error(`تعذر تحديث ملفات المنتج بعد حذف الفيديو: ${error?.message || 'خطأ غير معروف'}`);
+  }
+
+  // Delete from Storage AFTER DB row no longer references the videos
+  if (videoPaths.length > 0) {
+    await deleteStorageImages(videoPaths, settings);
+  }
+
+  return {
+    product: mapRowToProduct(data as SupabaseProductRow),
+    freedBytes,
+    removedCount: cloudVideos.length,
+  };
 }
 
 export async function deleteStorageImages(

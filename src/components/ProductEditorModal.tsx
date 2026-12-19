@@ -51,6 +51,7 @@ interface ProductEditorModalProps {
   initialProduct?: Product | null;
   initialTab?: EditorTab;
   initialNotice?: string | null;
+  existingProducts?: Product[];
   cloudSettings: CloudSettings;
   storageUsage: StorageUsageStats | null;
   onStorageChanged?: () => void;
@@ -62,6 +63,7 @@ export function ProductEditorModal({
   initialProduct,
   initialTab = 'basics',
   initialNotice,
+  existingProducts = [],
   cloudSettings,
   storageUsage,
   onStorageChanged,
@@ -130,7 +132,21 @@ export function ProductEditorModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const sessionUploadedPathsRef = useRef<Set<string>>(new Set());
 
-  const scheduleDays = useMemo(() => getEgyptScheduleDays(5), []);
+  const scheduleDays = useMemo(() => getEgyptScheduleDays(7), []);
+  const scheduleOccupancy = useMemo(() => {
+    const byDate: Record<string, number> = {};
+    const bySlot: Record<string, string[]> = {};
+    for (const p of existingProducts) {
+      if (initialProduct && p.id === initialProduct.id) continue;
+      const norm = normalizeScheduledAt(p.scheduledAt);
+      if (!norm) continue;
+      const dateKey = norm.slice(0, 10);
+      byDate[dateKey] = (byDate[dateKey] ?? 0) + 1;
+      if (!bySlot[norm]) bySlot[norm] = [];
+      bySlot[norm].push(p.name);
+    }
+    return { byDate, bySlot };
+  }, [existingProducts, initialProduct]);
   const [selectedScheduleDate, setSelectedScheduleDate] = useState<string>(() => {
     const norm = normalizeScheduledAt(initialProduct?.scheduledAt ?? '');
     if (norm) {
@@ -821,22 +837,28 @@ export function ProductEditorModal({
 
                 <div className="space-y-2.5">
                   <p className="text-[11px] font-medium text-stone-500">
-                    اختر اليوم من أقرب ٥ أيام ثم اختر وقت الذروة الفعلي لجمهور Kazameza2020 من Meta:
+                    اختر اليوم من أقرب ٧ أيام (أسبوع كامل) ثم اختر وقت الذروة الفعلي لجمهور Kazameza2020 من Meta:
                   </p>
 
-                  {/* 5 Upcoming Days */}
+                  {/* 7 Upcoming Days (Full Week) */}
                   <div className="flex flex-wrap gap-1.5">
                     {scheduleDays.map((day) => {
                       const isDayActive = activeScheduleDay?.dateKey === day.dateKey;
                       const isDayPickedInValue = scheduledAt.startsWith(day.dateKey);
                       const allPast = day.slots.every((s) => s.isPast);
+                      const dayBookedCount = scheduleOccupancy.byDate[day.dateKey] ?? 0;
                       return (
                         <button
                           key={day.dateKey}
                           type="button"
                           disabled={allPast}
                           onClick={() => handleSelectScheduleDay(day.dateKey)}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                          title={
+                            dayBookedCount > 0
+                              ? `${day.shortLabel} — يوجد ${dayBookedCount.toLocaleString('ar-EG')} منشور في هذا اليوم`
+                              : day.shortLabel
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                             isDayActive
                               ? 'bg-[#18181B] border-[#18181B] text-white'
                               : isDayPickedInValue
@@ -844,7 +866,18 @@ export function ProductEditorModal({
                                 : 'bg-stone-50 hover:bg-stone-100 border-stone-200 text-stone-700'
                           }`}
                         >
-                          {day.shortLabel}
+                          <span>{day.shortLabel}</span>
+                          {dayBookedCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.2 rounded-md text-[10px] font-extrabold tabular-nums ${
+                                isDayActive
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-stone-200/90 text-stone-600'
+                              }`}
+                            >
+                              {dayBookedCount.toLocaleString('ar-EG')}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
@@ -855,12 +888,18 @@ export function ProductEditorModal({
                     <div className="grid grid-cols-3 gap-2">
                       {activeScheduleDay.slots.map((slot) => {
                         const isPicked = scheduledAt === slot.value;
+                        const bookedNames = scheduleOccupancy.bySlot[slot.value] ?? [];
                         return (
                           <button
                             key={slot.value}
                             type="button"
                             disabled={slot.isPast}
                             onClick={() => setScheduledAt(slot.value)}
+                            title={
+                              bookedNames.length > 0
+                                ? `مجدول في هذا الموعد: ${bookedNames.join('، ')}`
+                                : undefined
+                            }
                             className={`px-2.5 py-2 rounded-xl border text-center transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
                               isPicked
                                 ? 'bg-[#18181B] border-[#18181B] text-white'
@@ -875,6 +914,19 @@ export function ProductEditorModal({
                             >
                               {slot.isPast ? 'فات الوقت' : slot.tag}
                             </span>
+                            {bookedNames.length > 0 && !slot.isPast && (
+                              <span
+                                className={`inline-block mt-1 px-1.5 py-0.2 rounded-md text-[9.5px] font-bold ${
+                                  isPicked
+                                    ? 'bg-white/15 text-stone-200'
+                                    : 'bg-stone-100 text-stone-500'
+                                }`}
+                              >
+                                {bookedNames.length === 1
+                                  ? 'محجوز ١'
+                                  : `محجوز ${bookedNames.length.toLocaleString('ar-EG')}`}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -883,22 +935,36 @@ export function ProductEditorModal({
                 </div>
 
                 {formattedSchedule && (
-                  <div
-                    className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
-                      scheduleInPast
-                        ? 'bg-amber-50 border border-amber-200 text-amber-800'
-                        : 'bg-emerald-50/70 border border-emerald-200/70 text-emerald-800'
-                    }`}
-                  >
-                    <span>
-                      الموعد المختار: <strong>{formattedSchedule}</strong> (بتوقيت مصر)
-                    </span>
-                    {scheduleInPast && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 shrink-0">
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        <span>في الماضي</span>
+                  <div className="space-y-1.5">
+                    <div
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 ${
+                        scheduleInPast
+                          ? 'bg-amber-50 border border-amber-200 text-amber-800'
+                          : 'bg-emerald-50/70 border border-emerald-200/70 text-emerald-800'
+                      }`}
+                    >
+                      <span>
+                        الموعد المختار: <strong>{formattedSchedule}</strong> (بتوقيت مصر)
                       </span>
-                    )}
+                      {scheduleInPast && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 shrink-0">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                          <span>في الماضي</span>
+                        </span>
+                      )}
+                    </div>
+                    {(() => {
+                      const normSelected = normalizeScheduledAt(scheduledAt);
+                      const sharedNames = normSelected
+                        ? (scheduleOccupancy.bySlot[normSelected] ?? [])
+                        : [];
+                      if (sharedNames.length === 0) return null;
+                      return (
+                        <p className="text-[11px] font-medium text-stone-500 px-1">
+                          معلومة: يوجد في نفس الموعد أيضاً ({sharedNames.join('، ')}) — يمكنك الحفظ بنفس الموعد بحرية أو اختيار وقت آخر.
+                        </p>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

@@ -57,26 +57,28 @@ export interface ArchiveImageResult {
   file: File | null;
   originalBytes: number;
   archivedBytes: number;
+  format: 'webp' | 'jpeg';
 }
 
 /**
- * Compresses an already-uploaded product image URL into a lightweight archive JPEG
- * (max 900px, quality 0.78) to free up Supabase Storage after publishing is complete.
- * Skips SVG images or images that are already smaller and <= 900px.
+ * Converts an already-uploaded product image URL into a crisp, lightweight WebP
+ * (max 1400px, quality 0.85) ready for Kazzameza Store & long-term Supabase archive.
+ * Falls back to JPEG only if the browser does not support WebP encoding.
+ * Skips SVG images or images that are already WebP, <= maxDimension, and smaller.
  */
 export async function compressImageUrlForArchive(
   imageUrl: string,
   imageName: string,
-  maxDimension = 900,
-  quality = 0.78,
+  maxDimension = 1400,
+  quality = 0.85,
 ): Promise<ArchiveImageResult> {
   if (/\.svg$/i.test(imageName) || /\.svg(\?|$)/i.test(imageUrl)) {
-    return { file: null, originalBytes: 0, archivedBytes: 0 };
+    return { file: null, originalBytes: 0, archivedBytes: 0, format: 'webp' };
   }
 
   const blob = await urlToBlob(imageUrl);
   if (blob.type === 'image/svg+xml') {
-    return { file: null, originalBytes: blob.size, archivedBytes: blob.size };
+    return { file: null, originalBytes: blob.size, archivedBytes: blob.size, format: 'webp' };
   }
 
   const objectUrl = URL.createObjectURL(blob);
@@ -95,24 +97,39 @@ export async function compressImageUrlForArchive(
       throw new Error('تعذر تهيئة معالج الصور في المتصفح.');
     }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
 
-    const compressedBlob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', quality),
+    let compressedBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/webp', quality),
     );
+    let format: 'webp' | 'jpeg' = 'webp';
+
+    if (!compressedBlob || compressedBlob.type !== 'image/webp') {
+      format = 'jpeg';
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+      compressedBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/jpeg', quality),
+      );
+    }
+
     if (!compressedBlob) {
-      throw new Error('تعذر ضغط الصورة للأرشيف.');
+      throw new Error('تعذر ضغط وتحويل الصورة إلى WebP.');
     }
 
-    if (!wasResized && compressedBlob.size >= blob.size) {
-      return { file: null, originalBytes: blob.size, archivedBytes: blob.size };
+    const finalMime = format === 'webp' ? 'image/webp' : 'image/jpeg';
+    const alreadySameFormat = blob.type === finalMime;
+    if (alreadySameFormat && !wasResized && compressedBlob.size >= blob.size) {
+      return { file: null, originalBytes: blob.size, archivedBytes: blob.size, format };
     }
 
-    const baseName = imageName.replace(/\.[^.]+$/, '') || 'product-archive';
-    const archivedFile = new File([compressedBlob], `${baseName}.jpg`, {
-      type: 'image/jpeg',
+    const baseName = imageName.replace(/\.[^.]+$/, '') || 'product-store';
+    const ext = format === 'webp' ? 'webp' : 'jpg';
+    const archivedFile = new File([compressedBlob], `${baseName}.${ext}`, {
+      type: finalMime,
       lastModified: Date.now(),
     });
 
@@ -120,6 +137,7 @@ export async function compressImageUrlForArchive(
       file: archivedFile,
       originalBytes: blob.size,
       archivedBytes: compressedBlob.size,
+      format,
     };
   } finally {
     URL.revokeObjectURL(objectUrl);

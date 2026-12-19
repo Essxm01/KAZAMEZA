@@ -1,8 +1,10 @@
 import {
   AlertTriangle,
   ArrowUpDown,
+  CalendarDays,
   Edit3,
   ExternalLink,
+  LayoutGrid,
   Link2,
   Loader2,
   LogOut,
@@ -24,12 +26,14 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { type EditorTab, ProductEditorModal } from './components/ProductEditorModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StorageUsageBar } from './components/StorageUsageBar';
+import { WeeklyScheduleView } from './components/WeeklyScheduleView';
 import { PLATFORMS } from './constants/platforms';
 import {
   archiveProductImages,
   cancelMetaPublishRequest,
   createProduct,
   deleteProduct,
+  deleteProductCloudVideos,
   exportProductsJson,
   fetchCloudStorageUsage,
   fetchProducts,
@@ -86,6 +90,7 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
   const [sortMode, setSortMode] = useState<SortMode>('updated');
+  const [viewMode, setViewMode] = useState<'cards' | 'week'>('cards');
   const [refreshing, setRefreshing] = useState(false);
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
 
@@ -467,7 +472,7 @@ export function App() {
     setError(null);
     setNoticeBanner(null);
     try {
-      const { product: updated, savedBytes, archivedCount } = await archiveProductImages(
+      const { product: updated, savedBytes, archivedCount, format } = await archiveProductImages(
         product,
         cloudSettings,
       );
@@ -480,15 +485,43 @@ export function App() {
           : savedBytes > 0
             ? `${Math.round(savedBytes / 1024)} KB`
             : '';
+      const formatLabel = format === 'webp' ? 'WebP (جاهزة للمتجر)' : 'صور خفيفة';
       setNoticeBanner({
         type: 'info',
         text:
           archivedCount > 0 && savedText
-            ? `تم تخفيف صور الأرشيف للمنتج «${product.name}» وتوفير ${savedText} من مساحة Supabase.`
-            : `تم تأكيد أرشفة صور المنتج «${product.name}» بنجاح.`,
+            ? `تم تحويل صور «${product.name}» إلى ${formatLabel} وتوفير ${savedText} من مساحة Supabase.`
+            : `تم تأكيد تجهيز صور «${product.name}» بصيغة ${formatLabel} بنجاح.`,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'تعذر تخفيف صور الأرشيف.');
+      setError(err instanceof Error ? err.message : 'تعذر تحويل الصور إلى WebP.');
+    }
+  };
+
+  const handleDeleteProductCloudVideos = async (product: Product) => {
+    setError(null);
+    setNoticeBanner(null);
+    try {
+      const { product: updated, freedBytes, removedCount } = await deleteProductCloudVideos(
+        product,
+        cloudSettings,
+      );
+      setProducts((prev) => prev.map((p) => (p.id === product.id ? updated : p)));
+      void refreshStorageUsage();
+      const freedText =
+        freedBytes >= 1024 * 1024
+          ? `${(freedBytes / (1024 * 1024)).toFixed(2)} MB`
+          : freedBytes > 0
+            ? `${Math.round(freedBytes / 1024)} KB`
+            : '';
+      setNoticeBanner({
+        type: 'info',
+        text: freedText
+          ? `تم حذف ${removedCount > 1 ? `${removedCount} فيديوهات` : 'الفيديو'} من السحابة للمنتج «${product.name}» وتوفير ${freedText} (النسخة الأصلية ما زالت محفوظة على جهازك).`
+          : `تم حذف الفيديو السحابي للمنتج «${product.name}» بنجاح (النسخة الأصلية ما زالت محفوظة على جهازك).`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر حذف الفيديو من السحابة.');
     }
   };
 
@@ -812,25 +845,54 @@ export function App() {
             })}
           </div>
 
-          {/* Quiet Secondary Controls: Sort + Destination Filter */}
+          {/* Quiet Secondary Controls: View Mode + Sort + Destination Filter */}
           <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-            <button
-              type="button"
-              onClick={() => setSortMode((prev) => (prev === 'updated' ? 'schedule' : 'updated'))}
-              title={
-                sortMode === 'updated'
-                  ? 'الترتيب الحالي: الأحدث — اضغط للترتيب حسب موعد الجدولة'
-                  : 'الترتيب الحالي: حسب موعد الجدولة — اضغط للعودة للأحدث'
-              }
-              className={`inline-flex items-center gap-1 py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-colors ${
-                sortMode === 'schedule'
-                  ? 'bg-[#18181B] border-[#18181B] text-white'
-                  : 'bg-stone-50 border-stone-200/80 text-stone-600 hover:text-zinc-900'
-              }`}
-            >
-              <ArrowUpDown className="w-3 h-3" />
-              <span>{sortMode === 'schedule' ? 'حسب الموعد' : 'الأحدث'}</span>
-            </button>
+            <div className="flex items-center gap-0.5 p-1 rounded-xl bg-stone-100/90">
+              <button
+                type="button"
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex items-center gap-1 py-1 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-zinc-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-900'
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+                <span>البطاقات</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('week')}
+                className={`inline-flex items-center gap-1 py-1 px-2 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all ${
+                  viewMode === 'week'
+                    ? 'bg-white text-zinc-900 shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-900'
+                }`}
+              >
+                <CalendarDays className="w-3 h-3" />
+                <span>جدول الأسبوع</span>
+              </button>
+            </div>
+
+            {viewMode === 'cards' && (
+              <button
+                type="button"
+                onClick={() => setSortMode((prev) => (prev === 'updated' ? 'schedule' : 'updated'))}
+                title={
+                  sortMode === 'updated'
+                    ? 'الترتيب الحالي: الأحدث — اضغط للترتيب حسب موعد الجدولة'
+                    : 'الترتيب الحالي: حسب موعد الجدولة — اضغط للعودة للأحدث'
+                }
+                className={`inline-flex items-center gap-1 py-1.5 px-2.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                  sortMode === 'schedule'
+                    ? 'bg-[#18181B] border-[#18181B] text-white'
+                    : 'bg-stone-50 border-stone-200/80 text-stone-600 hover:text-zinc-900'
+                }`}
+              >
+                <ArrowUpDown className="w-3 h-3" />
+                <span>{sortMode === 'schedule' ? 'حسب الموعد' : 'الأحدث'}</span>
+              </button>
+            )}
 
             <div className="flex items-center gap-1 p-1 rounded-xl bg-stone-100/80">
               {(
@@ -928,6 +990,13 @@ export function App() {
               </button>
             )}
           </div>
+        ) : viewMode === 'week' ? (
+          <WeeklyScheduleView
+            products={filteredProducts}
+            now={nowTick}
+            onOpen={(p) => setActiveProductId(p.id)}
+            onEdit={(p, tab) => openEditor(p, tab ?? 'social')}
+          />
         ) : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredProducts.map((product) => (
@@ -943,6 +1012,7 @@ export function App() {
                 onRequestMetaPublish={handleRequestMetaPublish}
                 onCancelMetaPublish={handleCancelMetaPublish}
                 onArchiveImages={handleArchiveProductImages}
+                onDeleteCloudVideos={handleDeleteProductCloudVideos}
               />
             ))}
           </section>
@@ -968,6 +1038,7 @@ export function App() {
           onRequestMetaPublish={handleRequestMetaPublish}
           onCancelMetaPublish={handleCancelMetaPublish}
           onArchiveImages={handleArchiveProductImages}
+          onDeleteCloudVideos={handleDeleteProductCloudVideos}
         />
       )}
 
@@ -978,6 +1049,7 @@ export function App() {
           initialProduct={editingProduct}
           initialTab={editorInitialTab}
           initialNotice={editorNotice}
+          existingProducts={products}
           cloudSettings={cloudSettings}
           storageUsage={storageUsage}
           onStorageChanged={() => void refreshStorageUsage()}
