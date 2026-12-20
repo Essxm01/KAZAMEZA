@@ -106,7 +106,7 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [storeReadinessFilter, setStoreReadinessFilter] = useState<'all' | 'ready' | 'needs_prep'>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
-  const [sortMode, setSortMode] = useState<SortMode>('updated');
+  const [sortMode, setSortMode] = useState<SortMode>('schedule');
   const [viewMode, setViewMode] = useState<'cards' | 'week'>('cards');
   const [refreshing, setRefreshing] = useState(false);
   const [bulkCleanupProgress, setBulkCleanupProgress] = useState<{
