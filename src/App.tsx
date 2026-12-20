@@ -87,6 +87,17 @@ type StatusFilter =
   | 'completed';
 
 type SortMode = 'updated' | 'schedule';
+const SORT_MODE_STORAGE_KEY = 'pch_sort_mode_v1';
+
+function loadSavedSortMode(): SortMode {
+  try {
+    const saved = localStorage.getItem(SORT_MODE_STORAGE_KEY);
+    if (saved === 'updated' || saved === 'schedule') return saved;
+  } catch {
+    // Ignore storage access errors and use default
+  }
+  return 'schedule';
+}
 
 export function App() {
   const [cloudSettings, setCloudSettings] = useState<CloudSettings>(() => loadCloudSettings());
@@ -106,7 +117,7 @@ export function App() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [storeReadinessFilter, setStoreReadinessFilter] = useState<'all' | 'ready' | 'needs_prep'>('all');
   const [targetFilter, setTargetFilter] = useState<'all' | PublishTarget>('all');
-  const [sortMode, setSortMode] = useState<SortMode>('schedule');
+  const [sortMode, setSortMode] = useState<SortMode>(() => loadSavedSortMode());
   const [viewMode, setViewMode] = useState<'cards' | 'week'>('cards');
   const [refreshing, setRefreshing] = useState(false);
   const [bulkCleanupProgress, setBulkCleanupProgress] = useState<{
@@ -1102,7 +1113,17 @@ export function App() {
             {viewMode === 'cards' && (
               <button
                 type="button"
-                onClick={() => setSortMode((prev) => (prev === 'updated' ? 'schedule' : 'updated'))}
+                onClick={() => {
+                  setSortMode((prev) => {
+                    const next: SortMode = prev === 'updated' ? 'schedule' : 'updated';
+                    try {
+                      localStorage.setItem(SORT_MODE_STORAGE_KEY, next);
+                    } catch {
+                      // Ignore storage write errors
+                    }
+                    return next;
+                  });
+                }}
                 title={
                   sortMode === 'updated'
                     ? 'الترتيب الحالي: الأحدث — اضغط للترتيب حسب الموعد (الأحدث فوق والأقدم تحت)'
