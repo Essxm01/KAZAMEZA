@@ -123,13 +123,6 @@ export function isScheduledInPast(scheduledAt: string | null, now: Date = new Da
   return normalized <= nowKey;
 }
 
-export interface SchedulePreset {
-  id: string;
-  label: string;
-  sublabel: string;
-  value: string;
-}
-
 export interface ScheduleTimeSlot {
   timeKey: string;
   label: string;
@@ -150,9 +143,8 @@ export interface ScheduleDayGroup {
 }
 
 export const META_ACTIVE_SLOTS = [
-  { hour: 14, minute: 0, timeKey: '14:00', label: '٢:٠٠ م', tag: 'نهاري' },
-  { hour: 19, minute: 0, timeKey: '19:00', label: '٧:٠٠ م', tag: 'بداية المساء' },
-  { hour: 22, minute: 0, timeKey: '22:00', label: '١٠:٠٠ م', tag: 'ذروة Meta' },
+  { hour: 18, minute: 0, timeKey: '18:00', label: '٦:٠٠ م', tag: 'بداية المساء' },
+  { hour: 21, minute: 0, timeKey: '21:00', label: '٩:٠٠ م', tag: 'ذروة' },
   { hour: 23, minute: 0, timeKey: '23:00', label: '١١:٠٠ م', tag: 'أعلى ذروة' },
 ] as const;
 
@@ -235,75 +227,6 @@ export function findNextAvailableMetaSlot(
     }
   }
   return fallback;
-}
-
-export function getEgyptSchedulePresets(now: Date = new Date()): SchedulePreset[] {
-  const cairo = getCairoNowParts(now);
-  const nowMinutes = cairo.hour * 60 + cairo.minute;
-
-  // Real Meta Business Suite Active Times for Kazameza2020 / kazameza2020_
-  // 1. Peak 10:00 PM (today if <= 21:30, else tomorrow)
-  const peak10Offset = nowMinutes > 21 * 60 + 30 ? 1 : 0;
-  const peak10Date = addCalendarDays(cairo.year, cairo.month, cairo.day, peak10Offset);
-
-  // 2. Top Peak 11:00 PM (today if <= 22:30, else tomorrow)
-  const peak11Offset = nowMinutes > 22 * 60 + 30 ? 1 : 0;
-  const peak11Date = addCalendarDays(cairo.year, cairo.month, cairo.day, peak11Offset);
-
-  // 3. Next day 10:00 PM (avoid duplicating preset 1: if preset 1 is tomorrow, shift to day after tomorrow)
-  const next10Offset = peak10Offset === 0 ? 1 : 2;
-  const next10Date = addCalendarDays(cairo.year, cairo.month, cairo.day, next10Offset);
-
-  // 4. Next day 11:00 PM (avoid duplicating preset 2: if preset 2 is tomorrow, shift to day after tomorrow)
-  const next11Offset = peak11Offset === 0 ? 1 : 2;
-  const next11Date = addCalendarDays(cairo.year, cairo.month, cairo.day, next11Offset);
-
-  // 5. Evening start 7:00 PM (today if <= 18:30, else tomorrow)
-  const evening7Offset = nowMinutes > 18 * 60 + 30 ? 1 : 0;
-  const evening7Date = addCalendarDays(cairo.year, cairo.month, cairo.day, evening7Offset);
-
-  // 6. Daytime alternative 2:00 PM (today if <= 13:30, else tomorrow)
-  const noonOffset = nowMinutes > 13 * 60 + 30 ? 1 : 0;
-  const noonDate = addCalendarDays(cairo.year, cairo.month, cairo.day, noonOffset);
-
-  return [
-    {
-      id: 'meta-peak-10pm',
-      label: 'ذروة Meta (١٠:٠٠ م)',
-      sublabel: peak10Offset === 0 ? 'اليوم' : 'غداً',
-      value: toDateTimeLocalString(peak10Date.year, peak10Date.month, peak10Date.day, 22, 0),
-    },
-    {
-      id: 'meta-top-peak-11pm',
-      label: 'أعلى ذروة (١١:٠٠ م)',
-      sublabel: peak11Offset === 0 ? 'اليوم' : 'غداً',
-      value: toDateTimeLocalString(peak11Date.year, peak11Date.month, peak11Date.day, 23, 0),
-    },
-    {
-      id: 'meta-next-10pm',
-      label: next10Offset === 1 ? 'غداً ١٠:٠٠ م' : 'بعد غدٍ ١٠:٠٠ م',
-      sublabel: 'ذروة Meta',
-      value: toDateTimeLocalString(next10Date.year, next10Date.month, next10Date.day, 22, 0),
-    },
-    {
-      id: 'meta-next-11pm',
-      label: next11Offset === 1 ? 'غداً ١١:٠٠ م' : 'بعد غدٍ ١١:٠٠ م',
-      sublabel: 'أعلى ذروة',
-      value: toDateTimeLocalString(next11Date.year, next11Date.month, next11Date.day, 23, 0),
-    },
-    {
-      id: 'meta-evening-7pm',
-      label: 'بداية المساء (٧:٠٠ م)',
-      sublabel: evening7Offset === 0 ? 'اليوم' : 'غداً',
-      value: toDateTimeLocalString(evening7Date.year, evening7Date.month, evening7Date.day, 19, 0),
-    },
-    {
-      id: 'meta-noon-2pm',
-      label: 'فترة الظهر (٢:٠٠ م)',
-      sublabel: noonOffset === 0 ? 'اليوم' : 'غداً',
-      value: toDateTimeLocalString(noonDate.year, noonDate.month, noonDate.day, 14, 0),
-    },
-  ];
 }
 
 export function formatArabicSchedule(scheduledAt: string | null): string {

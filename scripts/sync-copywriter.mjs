@@ -15,9 +15,8 @@ const FREE_STORAGE_LIMIT_MB = 1024;
 const MAX_VIDEO_MB = 25;
 const WARN_VIDEO_MB = 8;
 const META_ACTIVE_SLOTS = [
-  { hour: 14, minute: 0 },
-  { hour: 19, minute: 0 },
-  { hour: 22, minute: 0 },
+  { hour: 18, minute: 0 },
+  { hour: 21, minute: 0 },
   { hour: 23, minute: 0 },
 ];
 

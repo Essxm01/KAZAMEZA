@@ -125,7 +125,6 @@ export function WeeklyScheduleView({
     const chosenTimeKey = quickDraftSlot[product.id];
     const slotObj =
       (chosenTimeKey ? dayObj.slots.find((s) => s.timeKey === chosenTimeKey && !s.isPast) : undefined) ??
-      dayObj.slots.find((s) => s.timeKey === '22:00' && !s.isPast) ??
       dayObj.slots.find((s) => !s.isPast);
     if (!slotObj) return;
 
@@ -362,11 +361,10 @@ export function WeeklyScheduleView({
               <p className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 mt-0.5">
                 <Sparkles className="w-3 h-3 text-[#EA580C] shrink-0" />
                 <span>
-                  أوقات ذروة موثوقة من Meta Business Suite لجمهور Kazameza2020 (ربات البيوت والعرايس):{' '}
-                  <strong className="text-zinc-700">٢:٠٠ م</strong> بديل نهاري •{' '}
-                  <strong className="text-zinc-700">٧:٠٠ م</strong> بداية المساء •{' '}
-                  <strong className="text-zinc-700">١٠:٠٠ م</strong> ذروة •{' '}
-                  <strong className="text-zinc-700">١١:٠٠ م</strong> أعلى ذروة
+                  مواعيد النشر المعتمدة بتوقيت مصر:{' '}
+                  <strong className="text-zinc-700">٦:٠٠ م</strong> •{' '}
+                  <strong className="text-zinc-700">٩:٠٠ م</strong> •{' '}
+                  <strong className="text-zinc-700">١١:٠٠ م</strong>
                 </span>
               </p>
             </div>
@@ -383,9 +381,7 @@ export function WeeklyScheduleView({
                 quickDraftSlot[product.id] &&
                 availableSlots.some((s) => s.timeKey === quickDraftSlot[product.id] && !s.isPast)
                   ? quickDraftSlot[product.id]
-                  : (availableSlots.find((s) => s.timeKey === '22:00' && !s.isPast)?.timeKey ??
-                    availableSlots.find((s) => !s.isPast)?.timeKey ??
-                    '22:00');
+                  : (availableSlots.find((s) => !s.isPast)?.timeKey ?? '18:00');
               const isBusy = quickBusyId === product.id;
 
               return (
